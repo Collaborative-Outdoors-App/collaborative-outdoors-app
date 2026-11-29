@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import Button from '../components/Button';
 import { useAuth } from '../auth/authContext';
 import { clearMapCache } from '../services/offlineMapService';
+import { testHealthConnect, testRead } from '../utils/hcTest';
 
 
 const GREEN = '#2F5D46';
@@ -121,6 +122,8 @@ export default function HomeScreen({ navigation }) {
             style={styles.debugButton}
           />
         )}
+        <Button title="HC test: permission" onPress={testHealthConnect} />
+        <Button title="HC test: read" onPress={testRead} />
       </View>
     </View>
   );
