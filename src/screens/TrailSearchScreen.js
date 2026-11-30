@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { StatusBar } from "expo-status-bar";
-import { StyleSheet, View, Keyboard, TouchableOpacity, Text } from "react-native";
+import { StyleSheet, View, Keyboard, TouchableOpacity, Text, AppState, PermissionsAndroid, Platform } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
   Map,
@@ -35,6 +35,9 @@ const FIT_BOUNDS_PADDING = { top: 110, bottom: 200, left: 60, right: 60 };
 const LINE_LAYOUT = { "line-cap": "round", "line-join": "round" };
 const CASING_PAINT = { "line-color": "#ffffff", "line-width": 8, "line-opacity": 0.9 };
 const LINE_PAINT = { "line-color": "#ea580c", "line-width": 5, "line-opacity": 0.95 };
+const PUCK_WHITE = { "circle-radius": 9, "circle-color": "#ffffff", "circle-pitch-alignment": "map" };
+const PUCK_BLUE = { "circle-radius": 6, "circle-color": "#33B5E5", "circle-pitch-alignment": "map" };
+const PUCK_GRAY = { "circle-radius": 6, "circle-color": "#9ca3af", "circle-pitch-alignment": "map" };
 
 const HIKE_PANEL_BTNS = [
   { key: "activity", label: "⏱ Activity" },
@@ -64,11 +67,43 @@ export default function TrailSearchScreen() {
   const [saveStatus, setSaveStatus] = useState("idle"); // "idle" | "saving" | "saved" | "error"
   const cameraRef = useRef(null);
   const currentPosition = useCurrentPosition();
+  const [canTrackLocation, setCanTrackLocation] = useState(true);
 
   useEffect(() => {
-    LocationManager.requestPermissions().then((granted) => {
-      if (granted) LocationManager.start();
-    });
+    if (currentPosition?.coords) setCanTrackLocation(true);
+  }, [currentPosition]);
+
+  useEffect(() => {
+    let wasGranted = false;
+    const checkLocation = async (prompt = false) => {
+      let granted =
+        Platform.OS !== "android" ||
+        (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION)) ||
+        (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION));
+
+      if (!granted && prompt) granted = await LocationManager.requestPermissions();
+      if (granted && !wasGranted) {
+        LocationManager.stop();
+        LocationManager.start();
+      }
+      wasGranted = granted;
+
+      if (!granted) {
+        setCanTrackLocation(false);
+        return;
+      }
+
+      const pos = await LocationManager.getCurrentPosition();
+      setCanTrackLocation(Boolean(pos?.coords));
+    };
+
+    checkLocation(true);
+    const sub = AppState.addEventListener("change", (s) => s === "active" && checkLocation(false));
+    const timer = setInterval(() => checkLocation(false), 3000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
   }, []);
 
   const handleEndHike = useCallback(async () => {
@@ -212,7 +247,14 @@ export default function TrailSearchScreen() {
         onPress={Keyboard.dismiss}
       >
         <Camera ref={cameraRef} initialViewState={INITIAL_VIEW_STATE} />
-        <UserLocation animated />
+        <UserLocation animated>
+          <Layer type="circle" id="mlrn-user-location-puck-white" paint={PUCK_WHITE} />
+          <Layer
+            type="circle"
+            id="mlrn-user-location-puck-blue"
+            paint={canTrackLocation ? PUCK_BLUE : PUCK_GRAY}
+          />
+        </UserLocation>
 
         {selectedGeometry && (
           <GeoJSONSource id="selected-trail-path-source" data={selectedGeometry}>
