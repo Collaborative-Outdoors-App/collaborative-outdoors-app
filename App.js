@@ -30,6 +30,7 @@ import VerifyEmailScreen from './src/screens/VerifyEmailScreen';
 import { WearableProvider } from './src/wearable/WearableContext';
 import { navigationRef } from './src/utils/navigationRef';
 import { AuthProvider, useAuth } from "./src/auth/authContext";
+import HealthSummaryScreen from './src/screens/HealthSummaryScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -69,6 +70,7 @@ function RootNavigator() {
         <Stack.Screen name='AboutYou' component={AboutYouScreen} options={{ headerBackVisible: false }} />
         <Stack.Screen name='EmergencyContact' component={EmergencyContactScreen} />   
         <Stack.Screen name='VerifyEmail' component={VerifyEmailScreen} options={{ headerBackVisible: false, title: 'Verify email' }} />
+        <Stack.Screen name="HealthSummary" component={HealthSummaryScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

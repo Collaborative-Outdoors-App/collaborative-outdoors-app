@@ -122,8 +122,7 @@ export default function HomeScreen({ navigation }) {
             style={styles.debugButton}
           />
         )}
-        <Button title="HC test: permission" onPress={testHealthConnect} />
-        <Button title="HC test: read" onPress={testRead} />
+          <Button title="Health summary" onPress={() => navigation.navigate('HealthSummary')} />
       </View>
     </View>
   );

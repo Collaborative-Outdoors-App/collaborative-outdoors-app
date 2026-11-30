@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useCurrentUser } from '../auth/useCurrentUser';
 import { parseDob, ageFromDob } from '../utils/age';
 import { navigationRef } from '../utils/navigationRef';
-import { createSimulator } from '../wearable/HeartRateSource';
+import { createSimulator } from './HeartRateSource.js';
 import { createMonitor, maxHeartRate } from '../wearable/Overexertion';
 
 const DEVICE_NAME = 'Simulated Fitbit Charge 6';

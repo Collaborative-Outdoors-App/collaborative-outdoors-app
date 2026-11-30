@@ -1,4 +1,4 @@
-import { getHealthSource } from '../health/healthSource';
+import { getHealthSource } from './HealthSource';
 import { parseDob, ageFromDob } from '../utils/age';
 
 export const RANGES = [
@@ -10,8 +10,8 @@ const nums = (rows, key) => rows.map((r) => r[key]).filter((v) => Number.isFinit
 const mean = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 const sum = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) : null);
 
-const HealthSummary = {
-
+const HealthSummaryController = {
+  // Tanaka formula, same as the overexertion monitor.
   maxHeartRate(dateOfBirth) {
     const d = parseDob(dateOfBirth);
     const age = d ? ageFromDob(d) : null;
@@ -24,7 +24,7 @@ const HealthSummary = {
       return { source: source.name, simulated: !!source.simulated, available: false, days: [], totals: null };
     }
     const rows = await source.getDailySummaries(days);
-    const maxHr = HealthSummary.maxHeartRate(dateOfBirth);
+    const maxHr = HealthSummaryController.maxHeartRate(dateOfBirth);
     const peaks = nums(rows, 'maxHr');
     const peak = peaks.length ? Math.max(...peaks) : null;
     const dist = sum(nums(rows, 'distanceKm'));
@@ -47,4 +47,4 @@ const HealthSummary = {
   },
 };
 
-export default HealthSummary;
+export default HealthSummaryController;
