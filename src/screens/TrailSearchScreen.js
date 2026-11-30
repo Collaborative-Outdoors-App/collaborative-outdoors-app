@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { StatusBar } from "expo-status-bar";
 import { StyleSheet, View, Keyboard, TouchableOpacity, Text, Alert, AppState, PermissionsAndroid, Platform } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import * as Notifications from "expo-notifications";
 import {
   Map,
   Camera,
@@ -43,6 +44,17 @@ const HIKE_PANEL_BTNS = [
   { key: "activity", label: "⏱ Activity" },
   { key: "vitals", label: "❤️ Vitals" },
 ];
+
+const GPS_ALERT_ID = "gps-lost-alert";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
 
 export default function TrailSearchScreen() {
   const navigation = useNavigation();
@@ -103,6 +115,51 @@ export default function TrailSearchScreen() {
     return () => {
       sub.remove();
       clearInterval(timer);
+    };
+  }, []);
+
+  const gpsAlertShownRef = useRef(false);
+
+  useEffect(() => {
+    if (hikeActive) Notifications.requestPermissionsAsync();
+  }, [hikeActive]);
+
+  useEffect(() => {
+    const showGpsAlert = hikeActive && Boolean(currentPosition?.coords) && !canTrackLocation;
+
+    if (showGpsAlert && !gpsAlertShownRef.current) {
+      gpsAlertShownRef.current = true;
+      (async () => {
+        if (Platform.OS === "android") {
+          await Notifications.setNotificationChannelAsync("gps-alerts", {
+            name: "GPS Tracking Alerts",
+            importance: Notifications.AndroidImportance.HIGH,
+          });
+        }
+        if (!gpsAlertShownRef.current) return;
+        await Notifications.scheduleNotificationAsync({
+          identifier: GPS_ALERT_ID,
+          content: {
+            title: "Location Not Tracked",
+            body: "Location is not being tracked, turn on location permissions.",
+            sticky: true,
+            autoDismiss: false,
+          },
+          trigger: Platform.OS === "android" ? { channelId: "gps-alerts" } : null,
+        });
+      })();
+    } else if (!showGpsAlert && gpsAlertShownRef.current) {
+      gpsAlertShownRef.current = false;
+      Notifications.dismissNotificationAsync(GPS_ALERT_ID);
+    }
+  }, [hikeActive, currentPosition, canTrackLocation]);
+
+  useEffect(() => {
+    return () => {
+      if (gpsAlertShownRef.current) {
+        gpsAlertShownRef.current = false;
+        Notifications.dismissNotificationAsync(GPS_ALERT_ID);
+      }
     };
   }, []);
 
