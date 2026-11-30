@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { StatusBar } from "expo-status-bar";
-import { StyleSheet, View, Keyboard, TouchableOpacity, Text, AppState, PermissionsAndroid, Platform } from "react-native";
+import { StyleSheet, View, Keyboard, TouchableOpacity, Text, Alert, AppState, PermissionsAndroid, Platform } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
   Map,
@@ -344,13 +344,14 @@ export default function TrailSearchScreen() {
           trail={selectedTrail}
           onClose={() => setSelectedTrailId(null)}
           onStartHike={() => {
-            const initialCoords = currentPosition?.coords
-              ? {
-                  latitude: currentPosition.coords.latitude,
-                  longitude: currentPosition.coords.longitude,
-                }
-              : null;
-            startHike(selectedTrail, initialCoords);
+            if (!currentPosition?.coords || !canTrackLocation) {
+              Alert.alert("Location Required", "Please turn on location permissions to start a hike.");
+              return;
+            }
+            startHike(selectedTrail, {
+              latitude: currentPosition.coords.latitude,
+              longitude: currentPosition.coords.longitude,
+            });
             setAchievementQueue([]);
             setTotalUnlockedCount(0);
             setSaveStatus("idle");
