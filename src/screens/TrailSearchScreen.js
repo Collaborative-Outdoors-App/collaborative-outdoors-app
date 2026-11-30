@@ -247,6 +247,25 @@ export default function TrailSearchScreen() {
         onPress={Keyboard.dismiss}
       >
         <Camera ref={cameraRef} initialViewState={INITIAL_VIEW_STATE} />
+        {selectedGeometry && (
+          <GeoJSONSource id="selected-trail-path-source" data={selectedGeometry}>
+            <Layer
+              id="trail-path-casing"
+              type="line"
+              layout={LINE_LAYOUT}
+              paint={CASING_PAINT}
+              beforeId={currentPosition ? "mlrn-user-location-puck-white" : undefined}
+            />
+            <Layer
+              id="trail-path-line"
+              type="line"
+              layout={LINE_LAYOUT}
+              paint={LINE_PAINT}
+              beforeId={currentPosition ? "mlrn-user-location-puck-white" : undefined}
+            />
+          </GeoJSONSource>
+        )}
+
         <UserLocation animated>
           <Layer type="circle" id="mlrn-user-location-puck-white" paint={PUCK_WHITE} />
           <Layer
@@ -255,13 +274,6 @@ export default function TrailSearchScreen() {
             paint={canTrackLocation ? PUCK_BLUE : PUCK_GRAY}
           />
         </UserLocation>
-
-        {selectedGeometry && (
-          <GeoJSONSource id="selected-trail-path-source" data={selectedGeometry}>
-            <Layer id="trail-path-casing" type="line" layout={LINE_LAYOUT} paint={CASING_PAINT} />
-            <Layer id="trail-path-line" type="line" layout={LINE_LAYOUT} paint={LINE_PAINT} />
-          </GeoJSONSource>
-        )}
 
         {visibleTrails.map((trail) => {
           const isSelected = String(trail.trailId) === String(selectedTrailId);
