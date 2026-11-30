@@ -1,4 +1,5 @@
 import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
@@ -30,6 +31,8 @@ import VerifyEmailScreen from './src/screens/VerifyEmailScreen';
 import { WearableProvider } from './src/wearable/WearableContext';
 import { navigationRef } from './src/utils/navigationRef';
 import { AuthProvider, useAuth } from "./src/auth/authContext";
+import { ActiveHikeProvider } from "./src/context/ActiveHikeContext";
+import ActiveHikeBanner from "./src/components/ActiveHikeBanner";
 
 const Stack = createNativeStackNavigator();
 
@@ -39,6 +42,7 @@ function RootNavigator() {
 
   return (
     <NavigationContainer ref={navigationRef}>
+      <ActiveHikeBanner />
       <Stack.Navigator
         initialRouteName={user ? "Home" : "Login"}
         screenOptions={{
@@ -76,11 +80,15 @@ function RootNavigator() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <WearableProvider>
-      <StatusBar style="auto" />
-      <RootNavigator />
-      </WearableProvider>
-    </AuthProvider>
+    <SafeAreaProvider>
+      <AuthProvider>
+        <WearableProvider>
+          <ActiveHikeProvider>
+            <StatusBar style="auto" />
+            <RootNavigator />
+          </ActiveHikeProvider>
+        </WearableProvider>
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }
