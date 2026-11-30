@@ -127,9 +127,6 @@ export default function TrailDetailsPanel({ trail, onClose, onStartHike }) {
           if (isMountedRef.current) {
             setProgress(status.percentage ?? 0);
           }
-        },
-        (error) => {
-          console.error("[TrailDetailsPanel] Download error:", error);
         }
       );
 
