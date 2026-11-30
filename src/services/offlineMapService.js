@@ -123,8 +123,34 @@ export async function downloadTrailMap(trail, onProgress, onError) {
 
       return await new Promise((resolve, reject) => {
         let isDone = false;
+        let createdPackId = null;
+
+        const cleanupAndFail = async (errorObj) => {
+          if (isDone) return;
+          isDone = true;
+          clearInterval(watchdog);
+          if (createdPackId && OfflineManager) {
+            try {
+              await OfflineManager.deletePack(createdPackId);
+            } catch {}
+          }
+          onError?.(errorObj);
+          reject(errorObj);
+        };
+
+        const watchdog = setInterval(async () => {
+          if (isDone) return;
+          try {
+            const res = await fetch(MAP_STYLE_URL, { method: "HEAD", signal: AbortSignal.timeout(1500) });
+            if (!res.ok) throw new Error("no_connection");
+          } catch {
+            cleanupAndFail(new Error("Connection lost, please retry"));
+          }
+        }, 1500);
 
         const progressListener = async (pack, status) => {
+          if (isDone) return;
+          createdPackId = pack.id;
           const pct = Math.min(100, Math.max(0, Math.round(status.percentage || 0)));
           onProgress?.({
             percentage: pct,
@@ -136,6 +162,7 @@ export async function downloadTrailMap(trail, onProgress, onError) {
 
           if ((status.state === "complete" || pct >= 100) && !isDone) {
             isDone = true;
+            clearInterval(watchdog);
             try {
               const record = {
                 trailId,
@@ -154,22 +181,17 @@ export async function downloadTrailMap(trail, onProgress, onError) {
               await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(all));
               resolve(record);
             } catch (err) {
-              reject(err);
+              cleanupAndFail(err);
             }
           }
         };
 
         const errorListener = (pack, err) => {
-          if (!isDone) {
-            isDone = true;
-            const errorMsg =
-              typeof err === "string"
-                ? err
-                : err?.message || "Failed to download offline map pack.";
-            const errorObj = new Error(errorMsg);
-            onError?.(errorObj);
-            reject(errorObj);
-          }
+          const errorMsg =
+            typeof err === "string"
+              ? err
+              : err?.message || "Connection lost, please retry";
+          cleanupAndFail(new Error(errorMsg));
         };
 
         OfflineManager.createPack(
@@ -187,11 +209,7 @@ export async function downloadTrailMap(trail, onProgress, onError) {
           progressListener,
           errorListener
         ).catch((err) => {
-          if (!isDone) {
-            isDone = true;
-            onError?.(err);
-            reject(err);
-          }
+          cleanupAndFail(err);
         });
       });
     } catch (nativeErr) {
@@ -209,10 +227,26 @@ export async function downloadTrailMap(trail, onProgress, onError) {
     onError?.(err);
     throw err;
   }
-  return await new Promise((resolve) => {
+  return await new Promise((resolve, reject) => {
     let p = 0;
+    let isDone = false;
     const interval = setInterval(async () => {
-      p += 20;
+      if (isDone) return;
+
+      // Periodically check connection during download
+      try {
+        const res = await fetch(MAP_STYLE_URL, { method: "HEAD", signal: AbortSignal.timeout(1200) });
+        if (!res.ok) throw new Error("no_connection");
+      } catch {
+        isDone = true;
+        clearInterval(interval);
+        const err = new Error("Connection lost, please retry");
+        onError?.(err);
+        reject(err);
+        return;
+      }
+
+      p += 10;
       if (p > 100) p = 100;
       onProgress?.({
         percentage: p,
@@ -221,6 +255,7 @@ export async function downloadTrailMap(trail, onProgress, onError) {
         state: p === 100 ? "complete" : "active",
       });
       if (p >= 100) {
+        isDone = true;
         clearInterval(interval);
         const record = {
           trailId,
@@ -236,7 +271,7 @@ export async function downloadTrailMap(trail, onProgress, onError) {
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(all));
         resolve(record);
       }
-    }, 200);
+    }, 300);
   });
 }
 

@@ -147,6 +147,7 @@ export default function TrailDetailsPanel({ trail, onClose, onStartHike }) {
     } catch (err) {
       if (isMountedRef.current) {
         setIsDownloading(false);
+        setProgress(0);
       }
 
       const msg = (typeof err === "string" ? err : err?.message || "").toLowerCase();
@@ -154,8 +155,8 @@ export default function TrailDetailsPanel({ trail, onClose, onStartHike }) {
 
       if (msg.includes("storage") || msg.includes("disk") || msg.includes("space") || msg.includes("enospc") || msg.includes("full") || msg.includes("quota")) {
         alertMessage = "Insufficient storage.";
-      } else if (hasStarted || msg.includes("connection lost") || msg.includes("disconnect") || msg.includes("interrupted")) {
-        alertMessage = "Connection lost, please reconnect and download again.";
+      } else if (hasStarted || msg.includes("connection lost") || msg.includes("retry") || msg.includes("disconnect") || msg.includes("interrupted") || msg.includes("network")) {
+        alertMessage = "Connection lost, please retry";
       } else {
         alertMessage = "Please connect to the internet to download.";
       }
