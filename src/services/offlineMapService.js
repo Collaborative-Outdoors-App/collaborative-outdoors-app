@@ -2,8 +2,36 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { OfflineManager } from "@maplibre/maplibre-react-native";
 
 export const STORAGE_KEY = "@outdoorz/offline_trail_maps";
+export const DEBUG_FORCE_LOW_STORAGE_KEY = "@outdoorz/debug_force_low_storage";
 export const MAPTILER_API_KEY = "4UhJpV0jRJOhzjgVw2b0";
 export const MAP_STYLE_URL = `https://api.maptiler.com/maps/basic-v2/style.json?key=${MAPTILER_API_KEY}`;
+
+let _debugForceLowStorage = false;
+
+/**
+ * Checks whether low storage space simulation is enabled.
+ */
+export async function isLowStorageForced() {
+  try {
+    const val = await AsyncStorage.getItem(DEBUG_FORCE_LOW_STORAGE_KEY);
+    if (val !== null) {
+      _debugForceLowStorage = val === "true";
+      return _debugForceLowStorage;
+    }
+  } catch {}
+  return _debugForceLowStorage;
+}
+
+/**
+ * Enables or disables low storage space simulation for debugging.
+ */
+export async function setForceLowStorage(enabled) {
+  _debugForceLowStorage = Boolean(enabled);
+  try {
+    await AsyncStorage.setItem(DEBUG_FORCE_LOW_STORAGE_KEY, String(_debugForceLowStorage));
+  } catch {}
+  return _debugForceLowStorage;
+}
 
 /**
  * Computes a buffered [west, south, east, north] bounding box for downloading
@@ -83,6 +111,13 @@ export async function getDownloadedTrail(trailId) {
  * Also stores metadata in AsyncStorage.
  */
 export async function downloadTrailMap(trail, onProgress, onError) {
+  if (await isLowStorageForced()) {
+    const err = new Error("Insufficient storage.");
+    err.code = "INSUFFICIENT_STORAGE";
+    onError?.(err);
+    throw err;
+  }
+
   if (!trail) {
     const err = new Error("No trail provided to download.");
     onError?.(err);

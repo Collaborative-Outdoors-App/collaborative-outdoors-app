@@ -13,6 +13,7 @@ import {
   downloadTrailMap,
   deleteTrailMap,
   MAP_STYLE_URL,
+  isLowStorageForced,
 } from "../services/offlineMapService";
 import { getTrailWeather } from "../services/weatherService";
 import { colors } from "../styles/theme";
@@ -101,6 +102,17 @@ export default function TrailDetailsPanel({ trail, onClose, onStartHike }) {
 
   const handleStartDownload = async () => {
     if (isDownloading) return;
+
+    // Check storage space before starting download
+    const lowStorage = await isLowStorageForced();
+    if (lowStorage) {
+      Alert.alert(
+        "Download Failed",
+        "Insufficient storage.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
 
     // Check connection before starting download
     try {

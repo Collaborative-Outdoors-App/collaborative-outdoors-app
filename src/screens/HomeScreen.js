@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, Alert, ActivityIndicator, Switch } from 'react-native';
 import Button from '../components/Button';
 import { useAuth } from '../auth/authContext';
 import { useActiveHike } from '../context/ActiveHikeContext';
-import { clearMapCache } from '../services/offlineMapService';
+import { clearMapCache, isLowStorageForced, setForceLowStorage } from '../services/offlineMapService';
 
 
 const GREEN = '#2F5D46';
@@ -30,6 +30,16 @@ export default function HomeScreen({ navigation }) {
   const firstName = user?.displayName?.split(' ')[0] || 'there';
   
   const [clearing, setClearing] = useState(false);
+  const [forceLowStorage, setForceLowStorageState] = useState(false);
+
+  useEffect(() => {
+    isLowStorageForced().then(setForceLowStorageState);
+  }, []);
+
+  const handleToggleLowStorage = async (val) => {
+    setForceLowStorageState(val);
+    await setForceLowStorage(val);
+  };
 
   const handleClearMapCache = () => {
     Alert.alert(
@@ -120,9 +130,26 @@ export default function HomeScreen({ navigation }) {
         />
       </View>
 
-      {/* Debug Map Cache */}
+      {/* Debug Tools */}
       <Text style={[styles.sectionTitle, { marginTop: 28 }]}>Debug Tools</Text>
       <View style={styles.debugCard}>
+        <View style={styles.debugToggleRow}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={styles.debugToggleTitle}>Force Low Storage Space</Text>
+            <Text style={styles.debugSubtitle}>
+              Simulate insufficient device storage to test download failures.
+            </Text>
+          </View>
+          <Switch
+            value={forceLowStorage}
+            onValueChange={handleToggleLowStorage}
+            trackColor={{ false: '#D1D5DB', true: GREEN }}
+            thumbColor="#FFFFFF"
+          />
+        </View>
+
+        <View style={styles.debugDivider} />
+
         <Text style={styles.debugSubtitle}>
           Clear MapLibre tile cache to test if downloaded offline maps render when offline.
         </Text>
@@ -209,6 +236,23 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: '#E5E7EB',
+  },
+  debugToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+  },
+  debugToggleTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1A1A1A',
+    marginBottom: 2,
+  },
+  debugDivider: {
+    height: 1,
+    backgroundColor: '#E5E7EB',
+    marginVertical: 12,
   },
   debugSubtitle: {
     fontSize: 13,
