@@ -162,7 +162,11 @@ export async function downloadTrailMap(trail, onProgress, onError) {
         const errorListener = (pack, err) => {
           if (!isDone) {
             isDone = true;
-            const errorObj = new Error(err?.message || "Failed to download offline map pack.");
+            const errorMsg =
+              typeof err === "string"
+                ? err
+                : err?.message || "Failed to download offline map pack.";
+            const errorObj = new Error(errorMsg);
             onError?.(errorObj);
             reject(errorObj);
           }
@@ -191,11 +195,20 @@ export async function downloadTrailMap(trail, onProgress, onError) {
         });
       });
     } catch (nativeErr) {
-      console.warn("[offlineMapService] Native createPack failed, falling back to simulated storage:", nativeErr);
+      console.warn("[offlineMapService] Native createPack failed:", nativeErr);
+      throw nativeErr;
     }
   }
 
   // Fallback simulation for environments without native TurboModule
+  try {
+    const res = await fetch(MAP_STYLE_URL, { method: "HEAD", signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error("no_connection");
+  } catch {
+    const err = new Error("Please connect to the internet to download.");
+    onError?.(err);
+    throw err;
+  }
   return await new Promise((resolve) => {
     let p = 0;
     const interval = setInterval(async () => {

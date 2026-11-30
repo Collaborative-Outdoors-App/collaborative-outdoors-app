@@ -12,6 +12,7 @@ import {
   getDownloadedTrail,
   downloadTrailMap,
   deleteTrailMap,
+  MAP_STYLE_URL,
 } from "../services/offlineMapService";
 import { getTrailWeather } from "../services/weatherService";
 import { colors } from "../styles/theme";
@@ -100,13 +101,29 @@ export default function TrailDetailsPanel({ trail, onClose, onStartHike }) {
 
   const handleStartDownload = async () => {
     if (isDownloading) return;
+
+    // Check connection before starting download
+    try {
+      const res = await fetch(MAP_STYLE_URL, { method: "HEAD", signal: AbortSignal.timeout(3000) });
+      if (!res.ok) throw new Error("no_connection");
+    } catch {
+      Alert.alert(
+        "Download Failed",
+        "Please connect to the internet to download.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
+
     setIsDownloading(true);
     setProgress(0);
+    let hasStarted = false;
 
     try {
       const record = await downloadTrailMap(
         trail,
         (status) => {
+          hasStarted = true;
           if (isMountedRef.current) {
             setProgress(status.percentage ?? 0);
           }
@@ -131,11 +148,19 @@ export default function TrailDetailsPanel({ trail, onClose, onStartHike }) {
       if (isMountedRef.current) {
         setIsDownloading(false);
       }
-      Alert.alert(
-        "Download Failed",
-        err?.message || "Could not download the offline map area. Please check your internet connection.",
-        [{ text: "OK" }]
-      );
+
+      const msg = (typeof err === "string" ? err : err?.message || "").toLowerCase();
+      let alertMessage;
+
+      if (msg.includes("storage") || msg.includes("disk") || msg.includes("space") || msg.includes("enospc") || msg.includes("full") || msg.includes("quota")) {
+        alertMessage = "Insufficient storage.";
+      } else if (hasStarted || msg.includes("connection lost") || msg.includes("disconnect") || msg.includes("interrupted")) {
+        alertMessage = "Connection lost, please reconnect and download again.";
+      } else {
+        alertMessage = "Please connect to the internet to download.";
+      }
+
+      Alert.alert("Download Failed", alertMessage, [{ text: "OK" }]);
     }
   };
 
