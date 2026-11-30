@@ -13,6 +13,7 @@ import EmergencyNotifiedScreen from "./src/screens/EmergencyNotifiedScreen";
 import GroupChatScreen from "./src/screens/GroupChatScreen";
 import HealthDetailsScreen from "./src/screens/HealthDetails";
 import HomeScreen from "./src/screens/HomeScreen";
+import DebugScreen from "./src/screens/DebugScreen";
 import LoginScreen from "./src/screens/LoginScreen";
 import MFASetup from "./src/screens/MFA-Setup";
 import OverexertionAlertScreen from "./src/screens/OverexertionAlert";
@@ -52,6 +53,7 @@ function RootNavigator() {
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="Signup" component={SignupScreen} />
         <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Debug" component={DebugScreen} options={{ title: "Debug Tools" }} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="Groups" component={GroupScreen} />
         <Stack.Screen name="GroupChat" component={GroupChatScreen} options={{ title: "Group chat" }} />
