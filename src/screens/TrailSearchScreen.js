@@ -10,6 +10,7 @@ import {
   Layer,
   UserLocation,
   LocationManager,
+  LogManager,
   useCurrentPosition,
   Marker,
 } from "@maplibre/maplibre-react-native";
@@ -54,6 +55,14 @@ Notifications.setNotificationHandler({
     shouldPlaySound: false,
     shouldSetBadge: false,
   }),
+});
+
+LogManager.onLog(({ level, message }) => {
+  if (level === "error" && (message.includes("Failed to load sprite") || message.includes("timeout"))) {
+    console.warn(`[MapLibre] ${message}`);
+    return true;
+  }
+  return false;
 });
 
 export default function TrailSearchScreen() {
