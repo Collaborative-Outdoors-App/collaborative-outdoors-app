@@ -22,7 +22,7 @@ import SignupScreen from "./src/screens/SignupScreen";
 import TrailSearchScreen from "./src/screens/TrailSearchScreen";
 import TwoStepSetup from "./src/screens/TwoStepSetup";
 import TwoStepVerification from "./src/screens/TwoStepVerification";
-import WearableSetup from "./src/screens/WearableSetup";
+import WearableSetup from "./src/wearable/WearableSetup";
 import ForgotPasswordScreen from "./src/screens/ForgotPassword";
 import AboutYouScreen from './src/screens/AboutYouScreen';
 import EmergencyContactScreen from './src/screens/EmergencyContactScreen';
@@ -31,6 +31,8 @@ import { WearableProvider } from './src/wearable/WearableContext';
 import { navigationRef } from './src/utils/navigationRef';
 import { AuthProvider, useAuth } from "./src/auth/authContext";
 import HealthSummaryScreen from './src/screens/HealthSummaryScreen';
+import WearableGroupVitals from './src/screens/WearableGroupVitals';
+
 
 const Stack = createNativeStackNavigator();
 
@@ -71,6 +73,7 @@ function RootNavigator() {
         <Stack.Screen name='EmergencyContact' component={EmergencyContactScreen} />   
         <Stack.Screen name='VerifyEmail' component={VerifyEmailScreen} options={{ headerBackVisible: false, title: 'Verify email' }} />
         <Stack.Screen name="HealthSummary" component={HealthSummaryScreen} />
+        <Stack.Screen name="GroupVitals" component={WearableGroupVitals} options={{ title: 'Group vitals' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

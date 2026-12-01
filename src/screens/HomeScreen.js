@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import Button from '../components/Button';
 import { useAuth } from '../auth/authContext';
 import { clearMapCache } from '../services/offlineMapService';
-import { testHealthConnect, testRead } from '../utils/hcTest';
 
 
 const GREEN = '#2F5D46';
@@ -106,6 +105,15 @@ export default function HomeScreen({ navigation }) {
         />
       </View>
 
+      <View style={[styles.row, { marginTop: 12 }]}>
+      <View style={{ flex: 1 }}>
+        <Button title="Health summary" onPress={() => navigation.navigate('HealthSummary')} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Button title="Group vitals" onPress={() => navigation.navigate('GroupVitals')} />
+      </View>
+      </View>
+
       {/* Debug Map Cache */}
       <Text style={[styles.sectionTitle, { marginTop: 28 }]}>Debug Tools</Text>
       <View style={styles.debugCard}>
@@ -122,7 +130,6 @@ export default function HomeScreen({ navigation }) {
             style={styles.debugButton}
           />
         )}
-          <Button title="Health summary" onPress={() => navigation.navigate('HealthSummary')} />
       </View>
     </View>
   );
