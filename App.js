@@ -34,6 +34,7 @@ import { navigationRef } from './src/utils/navigationRef';
 import { AuthProvider, useAuth } from "./src/auth/authContext";
 import { ActiveHikeProvider } from "./src/context/ActiveHikeContext";
 import ActiveHikeBanner from "./src/components/ActiveHikeBanner";
+import PendingHikeSync from "./src/components/PendingHikeSync";
 
 const Stack = createNativeStackNavigator();
 
@@ -44,6 +45,7 @@ function RootNavigator() {
   return (
     <NavigationContainer ref={navigationRef}>
       <ActiveHikeBanner />
+      <PendingHikeSync />
       <Stack.Navigator
         initialRouteName={user ? "Home" : "Login"}
         screenOptions={{

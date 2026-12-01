@@ -24,7 +24,7 @@ import LocationButton from "../components/LocationButton";
 import HikeSummaryPopup from "../components/HikeSummaryPopup";
 import AchievementUnlockedPopup from "../components/AchievementUnlockedPopup";
 import { useActiveHike } from "../context/ActiveHikeContext";
-import { saveHike } from "../services/saveHikeService";
+import { saveHikeWithOfflineQueue } from "../services/saveHikeService";
 import { calculateDistanceKm } from "../utils/geo";
 
 const MAPTILER_API_KEY = "4UhJpV0jRJOhzjgVw2b0";
@@ -171,7 +171,7 @@ export default function TrailSearchScreen() {
 
     setSaveStatus("saving");
     try {
-      const response = await saveHike({ seconds: hikeSeconds, distanceKm: hikeDistanceKm });
+      const response = await saveHikeWithOfflineQueue({ seconds: hikeSeconds, distanceKm: hikeDistanceKm });
       const earnedAchievements = response?.newAchievements ?? [];
 
       console.log("SAVED!");
