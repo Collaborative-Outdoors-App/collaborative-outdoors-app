@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useCurrentUser } from '../auth/useCurrentUser';
 import { parseDob, ageFromDob } from '../utils/age';
 import { navigationRef } from '../utils/navigationRef';
-import { createSimulator } from '../wearable/HeartRateSource';
+import { createSimulator } from './HeartRateSource.js';
 import { createMonitor, maxHeartRate } from '../wearable/Overexertion';
+import GroupHealthController from './GroupHealth.js';
 
 const DEVICE_NAME = 'Simulated Fitbit Charge 6';
 const MAX_ATTEMPTS = 3;
@@ -16,6 +17,7 @@ export function WearableProvider({ children }) {
   const dob = me.dateOfBirth ? parseDob(me.dateOfBirth) : null;
   const age = dob ? ageFromDob(dob) : 30;
   const maxHr = maxHeartRate(age);
+  const groupId = me.groupId || me.groupIds?.[0] || process.env.EXPO_PUBLIC_DEMO_GROUP_ID || null;
 
   const [status, setStatus] = useState('disconnected');
   const [device, setDevice] = useState(null);
@@ -23,6 +25,7 @@ export function WearableProvider({ children }) {
   const [shareWithGroup, setShareWithGroup] = useState(true);
   const [heartRateAccess, setHeartRateAccessState] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState(null);
 
   const sourceRef = useRef(null);
   const monitorRef = useRef(null);
@@ -30,6 +33,12 @@ export function WearableProvider({ children }) {
   const timersRef = useRef([]);
   const linkUpRef = useRef(true);
   const viaRef = useRef('Simulator');
+  const connectIdRef = useRef(0); 
+  const shareRef = useRef(true);
+  const groupIdRef = useRef(null);
+
+  shareRef.current = shareWithGroup;
+  groupIdRef.current = groupId;
 
   const clearTimers = () => {
     timersRef.current.forEach(clearTimeout);
@@ -61,6 +70,7 @@ export function WearableProvider({ children }) {
         samplesRef.current.push({ bpm: value, ts });
         setBpm(value);
         monitorRef.current?.push(value, ts);
+        GroupHealthController.report({ groupId: groupIdRef.current, bpm: value, maxHr, sharing: shareRef.current });
       },
     });
     sourceRef.current.start();
@@ -72,12 +82,17 @@ export function WearableProvider({ children }) {
     (via = 'Simulator') => {
       if (!heartRateAccess) return;
       clearTimers();
+      setError(null);
+
+      const id = ++connectIdRef.current;
       viaRef.current = via;
       linkUpRef.current = true;
       samplesRef.current = [];
       setStatus('connecting');
+
       timersRef.current.push(
         setTimeout(() => {
+          if (id !== connectIdRef.current) return;
           setDevice({ name: DEVICE_NAME, via });
           startSource();
         }, 3000)
@@ -87,13 +102,21 @@ export function WearableProvider({ children }) {
   );
 
   const disconnect = useCallback(() => {
+    connectIdRef.current += 1; // cancel any connect in progress
     clearTimers();
     stopSource();
+    GroupHealthController.stopSharing(groupIdRef.current);
     setStatus('disconnected');
     setDevice(null);
     setBpm(null);
     setAttempt(0);
+    setError(null);
     clearTimeout(dangerTimerRef.current);
+  }, []);
+
+  const setShare = useCallback((on) => {
+    setShareWithGroup(on);
+    if (!on) GroupHealthController.stopSharing(groupIdRef.current);
   }, []);
 
   const setHeartRateAccess = useCallback(
@@ -136,7 +159,7 @@ export function WearableProvider({ children }) {
     runReconnect();
   }, [runReconnect]);
 
-   const dangerTimerRef = useRef(null);
+  const dangerTimerRef = useRef(null);
 
   const setActivity = useCallback((mode) => {
     clearTimeout(dangerTimerRef.current);
@@ -169,8 +192,8 @@ export function WearableProvider({ children }) {
   );
 
   const value = {
-    status, device, bpm, maxHr,
-    shareWithGroup, setShareWithGroup,
+    status, device, bpm, maxHr, error,
+    shareWithGroup, setShareWithGroup: setShare,
     heartRateAccess, setHeartRateAccess,
     attempt, maxAttempts: MAX_ATTEMPTS,
     connect, disconnect, simulateLoss, retry, setActivity, getSummary,

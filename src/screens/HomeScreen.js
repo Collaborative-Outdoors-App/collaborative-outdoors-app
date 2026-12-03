@@ -120,6 +120,15 @@ export default function HomeScreen({ navigation }) {
         />
       </View>
 
+      <View style={[styles.row, { marginTop: 12 }]}>
+      <View style={{ flex: 1 }}>
+        <Button title="Health summary" onPress={() => navigation.navigate('HealthSummary')} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Button title="Group vitals" onPress={() => navigation.navigate('GroupVitals')} />
+      </View>
+      </View>
+
       {/* Debug Map Cache */}
       <Text style={[styles.sectionTitle, { marginTop: 28 }]}>Debug Tools</Text>
       <View style={styles.debugCard}>
