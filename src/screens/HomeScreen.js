@@ -68,6 +68,15 @@ export default function HomeScreen({ navigation }) {
         />
       </View>
 
+      <View style={[styles.row, { marginTop: 12 }]}>
+        <View style={{ flex: 1 }}>
+          <Button title="Health summary" onPress={() => navigation.navigate('HealthSummary')} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title="Group vitals" onPress={() => navigation.navigate('GroupVitals')} />
+        </View>
+      </View>
+
       <Button
         title="Debug Tools"
         variant="outline"

@@ -13,6 +13,7 @@ import {
   parseDob, ageFromDob, lbsToKg, kgToLbs,
   MIN_AGE, MAX_AGE, MIN_WEIGHT_LBS, MAX_WEIGHT_LBS,
 } from '../utils/age';
+import { maxHeartRate } from '../wearable/Overexertion';
 
 const GREEN = '#2F5D46';
 
@@ -129,7 +130,7 @@ export default function PersonalDetails({ navigation }) {
             <View style={styles.divider} />
             <Stat label="Weight" value={weightOk ? `${Math.round(weightLbs)} lbs` : '—'} />
             <View style={styles.divider} />
-            <Stat label="Max HR" value={'—'} /> 
+            <Stat label="Max HR" value={dobOk ? `${Math.round(maxHeartRate(age))} bpm` : '—'} />
           </View>
         </View>
 
