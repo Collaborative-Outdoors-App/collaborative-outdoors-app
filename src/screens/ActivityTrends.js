@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  TouchableOpacity,
 } from 'react-native';
 
 import TrendChart from '../components/TrendChart';
@@ -75,6 +76,7 @@ export default function ActivityTrends() {
   const [dataFetched, setDataFetched] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   const [selectedStatId, setSelectedStatId] = useState(
     STAT_OPTIONS[0].id
@@ -269,7 +271,15 @@ export default function ActivityTrends() {
       {loading ? (
         <ChartSkeleton />
       ) : error ? (
-        <Text style={styles.errorText}>{error}</Text>
+        <View style={styles.errorContainer}>
+          <Text style={styles.errorText}>Connection lost. Please try again later.</Text>
+          <TouchableOpacity
+            style={styles.retryButton}
+            onPress={() => setRetryCount((c) => c + 1)}
+          >
+            <Text style={styles.retryButtonText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
       ) : (
         <TrendChart
           key={`${selectedStat.id}-${range}`}
@@ -482,10 +492,28 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     paddingVertical: 30,
   },
+  errorContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 24,
+    alignItems: 'center',
+    marginBottom: 24,
+  },
   errorText: {
     textAlign: 'center',
     color: '#B91C1C',
     paddingVertical: 30,
+  },
+  retryButton: {
+    backgroundColor: GREEN,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 14,
   },
   skeletonCard: {
     backgroundColor: '#fff',

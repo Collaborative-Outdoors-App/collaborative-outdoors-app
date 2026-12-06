@@ -184,7 +184,7 @@ export default function Achievements() {
         </View>
       ) : error ? (
         <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Text style={styles.errorText}>Connection lost. Please try again later.</Text>
           <TouchableOpacity style={styles.retryButton} onPress={() => loadAchievements()}>
             <Text style={styles.retryButtonText}>Retry</Text>
           </TouchableOpacity>
