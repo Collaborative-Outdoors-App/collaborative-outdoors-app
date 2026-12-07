@@ -20,14 +20,17 @@ Messages are limited to 1,000 characters, and list page size is limited to 100. 
 
 Prerequisites: AWS CLI configured with a deployment role, AWS SAM CLI, Node.js 22+, and a Firebase project ID. The deployment identity needs permission to create the stack resources and upload the SAM package to S3.
 
-From this directory:
+From the app root, install both app and service workspace dependencies once and run the group-chat tests:
 
 ```powershell
 npm install
-npm test
-$env:PATH = "$(Get-Location)\node_modules\.bin;$env:PATH"
-& 'C:\Program Files\Amazon\AWSSAMCLI\bin\sam.cmd' build
-& 'C:\Program Files\Amazon\AWSSAMCLI\bin\sam.cmd' deploy --guided
+npm run test:group-chat
+
+Push-Location src/services
+$env:PATH = "$(Resolve-Path ..\..\node_modules\.bin);$env:PATH"
+& 'C:\Program Files\Amazon\AWSSAMCLI\bin\sam.cmd' build --template-file groupChat.template.yaml
+& 'C:\Program Files\Amazon\AWSSAMCLI\bin\sam.cmd' deploy --guided --template-file .aws-sam/build/template.yaml
+Pop-Location
 ```
 
 The PATH addition lets SAM find the local esbuild binary on Windows. If SAM CLI is already on PATH, you can use `sam build` and `sam deploy --guided` instead.
@@ -65,9 +68,11 @@ The table uses `PK` / `SK` as its primary key and `GSI1PK` / `GSI1SK` for listin
 - Membership: `PK=GROUP#{groupId}`, `SK=MEMBER#{userId}`, `GSI1PK=USER#{userId}`, `GSI1SK=GROUP#{groupId}`
 - Message: `PK=GROUP#{groupId}`, `SK=MESSAGE#{sentTime}#{messageId}`
 
-## Connect the mobile app
+## App integration
 
-The React Native screens call the AWS service through `src/services/groupChatService.js`. After deployment, add this to the app's local `.env`:
+The mobile API client and Lambda handler modules live together in the existing `src/services` directory. The SAM template is `src/services/groupChat.template.yaml`, and the Lambda tests sit beside their handler modules. The service package manifest contains server-only dependencies so AWS packages are not added to the React Native app bundle. These modules are deployed by SAM to AWS; they do not run inside the mobile app.
+
+The React Native group screens call the deployed API through `src/services/groupChatService.js`. From the app root, run tests with `npm run test:group-chat`. After deployment, add this to the app's local `.env`:
 
 ```env
 EXPO_PUBLIC_GROUP_CHAT_API_URL=https://YOUR_API_ID.execute-api.YOUR_REGION.amazonaws.com

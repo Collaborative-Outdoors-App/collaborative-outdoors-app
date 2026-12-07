@@ -8,7 +8,7 @@ import {
 } from "react";
 import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { LocationManager } from "@maplibre/maplibre-react-native";
+import { LocationManager } from "../services/locationManager";
 import { calculateDistanceKm } from "../utils/geo";
 import trailsData from "../constants/trails/trails.json";
 

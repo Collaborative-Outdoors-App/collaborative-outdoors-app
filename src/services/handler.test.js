@@ -20,7 +20,7 @@ const {
     routeRequest,
     HttpError,
   },
-} = require("../src/handler");
+} = require("./handler");
 
 const authenticatedUser = {
   userId: "firebase-user-1",

@@ -3,6 +3,7 @@ import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-n
 import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification } from 'firebase/auth';
 import { auth } from '../firebase/firebaseConfig';
 import { authMessage } from '../firebase/authErrors';
+import { saveProfile } from '../firebase/profile';
 import ActionButton from '../components/AuthenticationButtons';
 import PasswordRules, { isPasswordValid } from '../components/PasswordRules';
 import TextField from '../components/InputTexts';
@@ -35,14 +36,23 @@ export default function SignupScreen({ navigation }) {
     if (!firstName.trim() || !lastName.trim() || !EMAIL_PATTERN.test(email.trim()) || !isPasswordValid(password) || confirm !== password) return;
 
     setLoading(true);
+    let accountCreated = false;
     try {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      accountCreated = true;
       await updateProfile(cred.user, { displayName: `${firstName.trim()} ${lastName.trim()}` });
+      await saveProfile(cred.user.uid, {
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        onboardingComplete: false,
+      });
       await sendEmailVerification(cred.user).catch((e) => console.log('VERIFY EMAIL:', e.code));
       navigation.reset({index: 0,routes: [{ name: 'AboutYou', params: { firstName: firstName.trim(), lastName: lastName.trim() } }],
       });
     } catch (e) {
-      setFormError(authMessage(e.code));
+      setFormError(accountCreated
+        ? 'Your account was created, but its AWS profile could not be saved. Sign in again when online to finish setup.'
+        : authMessage(e.code));
     } finally {
       setLoading(false);
     }
@@ -54,8 +64,8 @@ export default function SignupScreen({ navigation }) {
         <Text style={common.title}>Create your account</Text>
         <Text style={common.subtitle}>Join your group and hike together.</Text>
 
-        <TextField label="First name" value={firstName} onChangeText={setFirstName} placeholder="First name" error={errors.firstName} />
-        <TextField label="Last name" value={lastName} onChangeText={setLastName} placeholder="Last name" error={errors.lastName} />
+        <TextField label="First name" value={firstName} onChangeText={setFirstName} placeholder="First name" error={errors.firstName} maxLength={50} />
+        <TextField label="Last name" value={lastName} onChangeText={setLastName} placeholder="Last name" error={errors.lastName} maxLength={50} />
         <TextField
           label="Email"
           value={email}

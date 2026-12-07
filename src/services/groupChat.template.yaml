@@ -58,12 +58,20 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints:
-          - src/authorizer.js
+          - authorizer.js
         Bundle: true
         Minify: true
         Target: node22
         Format: cjs
         Sourcemap: false
+
+  FirebaseAuthorizerInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt FirebaseAuthorizerFunction.Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${GroupChatApi}/authorizers/*"
 
   GroupChatFunction:
     Type: AWS::Serverless::Function
@@ -115,7 +123,7 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints:
-          - src/handler.js
+          - handler.js
         Bundle: true
         Minify: true
         Target: node22

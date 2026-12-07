@@ -53,14 +53,18 @@ export default function GroupChatScreen({ route }) {
     let isMounted = true;
     async function loadGroupData() {
       try {
-        const savedValue = await AsyncStorage.getItem(STORAGE_KEY);
-        const savedGroups = savedValue ? JSON.parse(savedValue) : {};
-        const savedGroup = savedGroups?.[groupId] || {};
-        const itinerary = savedGroup.itinerary && typeof savedGroup.itinerary === "object"
-          ? savedGroup.itinerary
-          : null;
-
         if (isGroupChatApiConfigured()) {
+          let itinerary = null;
+          let savedItineraryError = "";
+          try {
+            const savedValue = await AsyncStorage.getItem(STORAGE_KEY);
+            const savedGroups = savedValue ? JSON.parse(savedValue) : {};
+            const savedItinerary = savedGroups?.[groupId]?.itinerary;
+            itinerary = savedItinerary && typeof savedItinerary === "object" ? savedItinerary : null;
+          } catch {
+            savedItineraryError = "Saved itinerary data could not be read.";
+          }
+
           const response = await getGroupMessages(groupId);
           if (isMounted) {
             const loadedData = {
@@ -69,8 +73,18 @@ export default function GroupChatScreen({ route }) {
             };
             groupDataRef.current = loadedData;
             setGroupData(loadedData);
+            if (savedItineraryError) setError(savedItineraryError);
           }
-        } else if (isMounted) {
+          return;
+        }
+
+        const savedValue = await AsyncStorage.getItem(STORAGE_KEY);
+        const savedGroups = savedValue ? JSON.parse(savedValue) : {};
+        const savedGroup = savedGroups?.[groupId] || {};
+        const itinerary = savedGroup.itinerary && typeof savedGroup.itinerary === "object"
+          ? savedGroup.itinerary
+          : null;
+        if (isMounted) {
           const loadedData = {
             messages: Array.isArray(savedGroup.messages) ? savedGroup.messages : [],
             itinerary,
@@ -140,24 +154,6 @@ export default function GroupChatScreen({ route }) {
       return;
     }
 
-    async function handleRefreshMessages() {
-      if (!isGroupChatApiConfigured() || isRefreshing) return;
-      setIsRefreshing(true);
-      try {
-        const response = await getGroupMessages(groupId);
-        const currentData = groupDataRef.current;
-        const messages = Array.isArray(response.messages) ? response.messages : [];
-        const nextData = { ...currentData, messages };
-        groupDataRef.current = nextData;
-        setGroupData(nextData);
-        setError("");
-      } catch {
-        setError("New messages could not be loaded from AWS. Check your connection.");
-      } finally {
-        setIsRefreshing(false);
-      }
-    }
-
     const message = {
       messageId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       userId: CURRENT_USER.currentUser.userId,
@@ -171,6 +167,24 @@ export default function GroupChatScreen({ route }) {
       ...currentData,
       messages: [...currentData.messages, message],
     });
+  }
+
+  async function handleRefreshMessages() {
+    if (!isGroupChatApiConfigured() || isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      const response = await getGroupMessages(groupId);
+      const currentData = groupDataRef.current;
+      const messages = Array.isArray(response.messages) ? response.messages : [];
+      const nextData = { ...currentData, messages };
+      groupDataRef.current = nextData;
+      setGroupData(nextData);
+      setError("");
+    } catch {
+      setError("New messages could not be loaded from AWS. Check your connection.");
+    } finally {
+      setIsRefreshing(false);
+    }
   }
 
   async function handleSendMessage() {

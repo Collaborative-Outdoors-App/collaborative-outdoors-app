@@ -4,7 +4,7 @@ import ActionButton from '../components/AuthenticationButtons';
 import Banner from '../components/MessageBanner';
 import TextField from '../components/InputTexts';
 import { common } from '../styles/theme';
-import { getProfile } from '../firebase/profile';
+import { ensureProfile } from '../firebase/profile';
 import { finishSignIn } from '../auth/mfaTotp';
 
 export default function TwoStepVerification({ navigation }) {
@@ -22,12 +22,17 @@ export default function TwoStepVerification({ navigation }) {
     setMsg(null);
     try {
       const user = await finishSignIn(code.trim());
-      const profile = await getProfile(user.uid);
+      const profile = await ensureProfile(user.uid);
       const needsOnboarding = profile !== null && !profile.onboardingComplete;
       navigation.reset({ index: 0, routes: [{ name: needsOnboarding ? 'AboutYou' : 'Home' }] });
     } catch (e) {
       console.log('MFA SIGNIN CONFIRM:', e.code, e.message);
-      setMsg({ type: 'error', text: 'That code was not accepted. Wait for a new code and try again.' });
+      setMsg({
+        type: 'error',
+        text: e.code
+          ? 'That code was not accepted. Wait for a new code and try again.'
+          : 'Your sign-in may have completed, but your AWS profile could not be synced. Check your connection and sign in again.',
+      });
     } finally {
       setBusy(false);
     }

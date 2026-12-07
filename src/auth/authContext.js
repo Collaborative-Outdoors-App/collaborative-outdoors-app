@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase/firebaseConfig';
-import { getProfile, saveProfile, getCachedProfile } from '../firebase/profile';
+import { ensureProfile, saveProfile, getCachedProfile } from '../firebase/profile';
 
 const AuthContext = createContext({ 
   user: null,
@@ -45,9 +45,14 @@ export function AuthProvider({ children }) {
        setProfileReady(true);
       }
     });
-    getProfile(user.uid).then((p) => {
+    ensureProfile(user.uid).then((p) => {
       if (!cancelled) {
         setProfile(p ?? {});
+        setProfileReady(true);
+      }
+    }).catch((error) => {
+      if (!cancelled) {
+        console.error('PROFILE SYNC ERROR:', error.message);
         setProfileReady(true);
       }
     });

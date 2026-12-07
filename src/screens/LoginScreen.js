@@ -7,7 +7,7 @@ import { common } from '../styles/theme';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth, authConfigurationError } from '../firebase/firebaseConfig';
 import { authMessage } from '../firebase/authErrors';
-import { getProfile } from '../firebase/profile';
+import { ensureProfile } from '../firebase/profile';
 import { isMfaRequired, startSignInVerification } from '../auth/mfaTotp';
 
 
@@ -37,7 +37,7 @@ export default function LoginScreen({ navigation, route }) {
   setLoading(true);
   try {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    const profile = await getProfile(cred.user.uid);
+    const profile = await ensureProfile(cred.user.uid);
     const needsOnboarding = profile !== null && !profile.onboardingComplete;
     navigation.reset({ index: 0, routes: [{ name: needsOnboarding ? 'AboutYou' : 'Home' }] });
   } catch (e) {
@@ -52,7 +52,9 @@ export default function LoginScreen({ navigation, route }) {
       return;
     }
     console.log('LOGIN ERROR:', e.code, e.message);
-    setFormError(authMessage(e.code));
+    setFormError(e.code
+      ? authMessage(e.code)
+      : 'Your profile could not be synced to AWS. Check your connection and sign in again.');
   } finally {
     setLoading(false);
   }
