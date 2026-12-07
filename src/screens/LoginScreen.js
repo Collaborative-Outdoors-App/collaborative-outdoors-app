@@ -5,9 +5,9 @@ import Banner from '../components/MessageBanner';
 import TextField from '../components/InputTexts';
 import { common } from '../styles/theme';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '../firebase/firebaseConfig';
+import { auth, authConfigurationError } from '../firebase/firebaseConfig';
 import { authMessage } from '../firebase/authErrors';
-import { getProfile } from '../firebase/profile';
+import { ensureProfile } from '../firebase/profile';
 import { isMfaRequired, startSignInVerification } from '../auth/mfaTotp';
 
 
@@ -32,10 +32,12 @@ export default function LoginScreen({ navigation, route }) {
       setFormError('');
     if (!EMAIL_PATTERN.test(email.trim()) || !password) return;
 
+    if (!auth) return;
+
   setLoading(true);
   try {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    const profile = await getProfile(cred.user.uid);
+    const profile = await ensureProfile(cred.user.uid);
     const needsOnboarding = profile !== null && !profile.onboardingComplete;
     navigation.reset({ index: 0, routes: [{ name: needsOnboarding ? 'AboutYou' : 'Home' }] });
   } catch (e) {
@@ -50,7 +52,9 @@ export default function LoginScreen({ navigation, route }) {
       return;
     }
     console.log('LOGIN ERROR:', e.code, e.message);
-    setFormError(authMessage(e.code));
+    setFormError(e.code
+      ? authMessage(e.code)
+      : 'Your profile could not be synced to AWS. Check your connection and sign in again.');
   } finally {
     setLoading(false);
   }
@@ -63,6 +67,9 @@ export default function LoginScreen({ navigation, route }) {
         <Text style={common.title}>Welcome back</Text>
         
 
+        {authConfigurationError ? (
+          <Banner type="error" title="Authentication unavailable" text={authConfigurationError} />
+        ) : null}
         {route?.params?.expired ? (
           <Banner type="warning" title="Session expired" text="For your security, please log in again." />
         ) : null}

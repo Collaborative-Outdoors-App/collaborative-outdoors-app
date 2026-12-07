@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAuthToken } from './token';
 
 
-const API_URL = process.env.EXPO_PUBLIC_HIKE_API_URL;
+const API_URL = (process.env.EXPO_PUBLIC_HIKE_API_URL || '').replace(/\/+$/, '');
 const cacheKey = (uid) => `profile:${uid}`;
 
 async function readCache(uid) {
@@ -28,6 +28,19 @@ export async function getProfile(uid) {
   } catch (e) {
     return readCache(uid);
   }
+}
+
+export async function ensureProfile(uid, initialData = {}) {
+  const profile = await getProfile(uid);
+  if (!profile) {
+    if (API_URL) throw new Error('Could not load the AWS profile. Check your connection and sign in again.');
+    return profile;
+  }
+  if (Object.keys(profile).length) return profile;
+
+  const initialProfile = { ...initialData, onboardingComplete: false };
+  await saveProfile(uid, initialProfile);
+  return initialProfile;
 }
 
 export async function saveProfile(uid, data) {
