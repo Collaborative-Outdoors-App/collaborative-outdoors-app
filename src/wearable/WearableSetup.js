@@ -20,9 +20,7 @@ export default function ConnectWearableScreen({ navigation }) {
     heartRateAccess, setHeartRateAccess,
     attempt, maxAttempts, connect, disconnect, simulateLoss, retry, setActivity,
   } = useWearable();
-  const [source, setSource] = useState(
-    Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'
-  );
+  const [source, setSource] = useState('Simulator');
 
   if (status === 'connecting') {
     return <ConnectingView via={source} onCancel={disconnect} />;
@@ -105,16 +103,8 @@ export default function ConnectWearableScreen({ navigation }) {
       <Text style={styles.text}>Choose where your heart rate comes from</Text>
 
       <View style={{ gap: 14 }}>
-        <Checkbox
-          label="Health Connect (Android)"
-          checked={source === 'Health Connect'}
-          onToggle={() => setSource('Health Connect')}
-        />
-        <Checkbox
-          label="Apple Health (iPhone)"
-          checked={source === 'Apple Health'}
-          onToggle={() => setSource('Apple Health')}
-        />
+        <Checkbox label="Demo simulator" checked={source === 'Simulator'} onToggle={() => setSource('Simulator')} />
+        <Checkbox label="Bluetooth heart-rate device (coming soon)" checked={false} onToggle={() => {}} />
       </View>
 
       <View style={[common.card, { gap: 14 }]}>

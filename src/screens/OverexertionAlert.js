@@ -10,7 +10,7 @@ const COUNTDOWN_SEC = 30;
 
 export default function OverexertionAlertScreen({ navigation, route }) {
   const me = useCurrentUser();
-  const { bpm: liveBpm, maxHr } = useWearable();
+  const { bpm: liveBpm, maxHr, setActivity } = useWearable();
   const params = route.params ?? {};
 
   const bpm = params.bpm ?? liveBpm;
@@ -40,6 +40,7 @@ export default function OverexertionAlertScreen({ navigation, route }) {
 
   const imOk = () => {
     doneRef.current = true;
+    setActivity('rest');
     navigation.goBack();
   };
 
