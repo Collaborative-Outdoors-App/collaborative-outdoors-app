@@ -10,19 +10,25 @@ Parameters:
     Type: CommaDelimitedList
     Default: http://localhost:8081
     Description: Comma-separated browser origins allowed by API Gateway CORS.
+  InvitationSenderEmail:
+    Type: String
+    Default: NOT_CONFIGURED
+    Description: Verified SES sender email address used only for external invitations.
 
 Globals:
   Function:
     Runtime: nodejs22.x
     Architectures:
       - arm64
-    Timeout: 10
+    Timeout: 30
     MemorySize: 256
     CodeUri: .
     Environment:
       Variables:
         GROUP_CHAT_TABLE: !Ref GroupChatTable
+        USERS_TABLE: Users
         FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
+        INVITATION_SENDER_EMAIL: !Ref InvitationSenderEmail
 
 Resources:
   GroupChatApi:
@@ -37,6 +43,8 @@ Resources:
         AllowMethods:
           - GET
           - POST
+          - PATCH
+          - DELETE
           - OPTIONS
         MaxAge: 600
       Auth:
@@ -83,11 +91,27 @@ Resources:
               Action:
                 - dynamodb:GetItem
                 - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:BatchWriteItem
                 - dynamodb:Query
                 - dynamodb:TransactWriteItems
               Resource:
                 - !GetAtt GroupChatTable.Arn
                 - !Sub "${GroupChatTable.Arn}/index/*"
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Scan
+              Resource:
+                - !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/Users"
+            - Effect: Allow
+              Action:
+                - ses:SendEmail
+              Resource: "*"
+              Condition:
+                StringEquals:
+                  ses:FromAddress: !Ref InvitationSenderEmail
       Events:
         ListGroups:
           Type: HttpApi
@@ -101,12 +125,90 @@ Resources:
             ApiId: !Ref GroupChatApi
             Path: /groups
             Method: POST
-        AddGroupMember:
+        ListGroupMembers:
           Type: HttpApi
           Properties:
             ApiId: !Ref GroupChatApi
             Path: /groups/{groupId}/members
+            Method: GET
+        SearchGroupInviteUsers:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /groups/{groupId}/users
+            Method: GET
+        RenameGroup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /groups/{groupId}
+            Method: PATCH
+        DeleteGroup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /groups/{groupId}
+            Method: DELETE
+        ListGroupInvitations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /groups/{groupId}/invitations
+            Method: GET
+        CreateGroupInvitation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /groups/{groupId}/invitations
             Method: POST
+        CancelGroupInvitation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /groups/{groupId}/invitations/{invitationId}
+            Method: DELETE
+        UpdateGroupMember:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /groups/{groupId}/members/{userId}
+            Method: PATCH
+        RemoveGroupMember:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /groups/{groupId}/members/{userId}
+            Method: DELETE
+        ListMyInvitations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /invitations
+            Method: GET
+        AcceptInvitation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /invitations/{invitationId}/accept
+            Method: POST
+        DeclineInvitation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /invitations/{invitationId}
+            Method: DELETE
+        RegisterPushToken:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /push-token
+            Method: POST
+        UnregisterPushToken:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GroupChatApi
+            Path: /push-token
+            Method: DELETE
         ListMessages:
           Type: HttpApi
           Properties:
@@ -143,6 +245,10 @@ Resources:
           AttributeType: S
         - AttributeName: GSI1SK
           AttributeType: S
+        - AttributeName: GSI2PK
+          AttributeType: S
+        - AttributeName: GSI2SK
+          AttributeType: S
       KeySchema:
         - AttributeName: PK
           KeyType: HASH
@@ -154,6 +260,14 @@ Resources:
             - AttributeName: GSI1PK
               KeyType: HASH
             - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: InviteeEmailIndex
+          KeySchema:
+            - AttributeName: GSI2PK
+              KeyType: HASH
+            - AttributeName: GSI2SK
               KeyType: RANGE
           Projection:
             ProjectionType: ALL

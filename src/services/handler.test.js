@@ -3,11 +3,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  DeleteCommand,
   GetCommand,
   PutCommand,
+  QueryCommand,
+  ScanCommand,
   TransactWriteCommand,
+  UpdateCommand,
 } = require("@aws-sdk/lib-dynamodb");
 process.env.GROUP_CHAT_TABLE = "unit-test-group-chat";
+process.env.USERS_TABLE = "unit-test-users";
+process.env.INVITATION_SENDER_EMAIL = "verified@example.com";
 const {
   handler,
   _test: {
@@ -106,7 +112,14 @@ test("sending a message requires membership and derives sender from verified ide
 });
 
 test("non-members cannot read group messages", async () => {
-  const client = { async send() { return {}; } };
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      return {};
+    },
+  };
   await assert.rejects(
     routeRequest(
       request("GET /groups/{groupId}/messages", "GET", {
@@ -115,6 +128,443 @@ test("non-members cannot read group messages", async () => {
       client,
       "test-table",
     ),
+    (error) => error.statusCode === 403,
+  );
+});
+
+test("listing members returns profiles only for members of the requested group", async () => {
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand && command.input.TableName === "unit-test-users") {
+        return { Item: { uid: "member-2", email: "member@example.com", firstName: "Casey", lastName: "Hiker" } };
+      }
+      if (command instanceof GetCommand) {
+        return { Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "owner", "now") };
+      }
+      assert.ok(command instanceof QueryCommand);
+      return {
+        Items: [
+          membershipItem("group-1", "Weekend hikers", "member-2", "member", "joined"),
+        ],
+      };
+    },
+  };
+  const response = await routeRequest(
+    request("GET /groups/{groupId}/members", "GET", { pathParameters: { groupId: "group-1" } }),
+    client,
+    "test-table",
+  );
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(JSON.parse(response.body).members[0], {
+    userId: "member-2",
+    email: "member@example.com",
+    firstName: "Casey",
+    lastName: "Hiker",
+    name: "Casey Hiker",
+    role: "member",
+    joinedAt: "joined",
+  });
+});
+
+test("group managers can search user profiles by name or email without exposing unrelated fields", async () => {
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand) {
+        return {
+          Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "owner", "now"),
+        };
+      }
+      assert.ok(command instanceof ScanCommand);
+      assert.equal(command.input.TableName, "unit-test-users");
+      return {
+        Items: [
+          {
+            uid: "invitee-1",
+            email: "dalia.sawyer813@copper-lane.net",
+            firstName: "Dalia",
+            lastName: "Sawyer",
+            privateProfileField: "not returned",
+          },
+          {
+            uid: authenticatedUser.userId,
+            email: authenticatedUser.email,
+            firstName: "Current",
+            lastName: "User",
+          },
+          { uid: "no-email", firstName: "Dalia", lastName: "No Email" },
+        ],
+      };
+    },
+  };
+  const response = await routeRequest(
+    request("GET /groups/{groupId}/users", "GET", {
+      pathParameters: { groupId: "group-1" },
+      queryStringParameters: { q: "DALIA" },
+    }),
+    client,
+    "test-table",
+    { usersTable: "unit-test-users" },
+  );
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(JSON.parse(response.body).users, [{
+    userId: "invitee-1",
+    email: "dalia.sawyer813@copper-lane.net",
+    name: "Dalia Sawyer",
+  }]);
+});
+
+test("user directory search requires a manager and a useful query", async () => {
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand) {
+        return { Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "owner", "now") };
+      }
+      throw new Error("Directory scans are not allowed for non-managers.");
+    },
+  };
+  const nonManagerClient = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand) {
+        return { Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "member", "now") };
+      }
+      throw new Error("Directory scans are not allowed for non-managers.");
+    },
+  };
+  await assert.rejects(
+    routeRequest(request("GET /groups/{groupId}/users", "GET", {
+      pathParameters: { groupId: "group-1" },
+      queryStringParameters: { q: "Dalia" },
+    }), nonManagerClient, "test-table"),
+    (error) => error.statusCode === 403,
+  );
+  await assert.rejects(
+    routeRequest(request("GET /groups/{groupId}/users", "GET", {
+      pathParameters: { groupId: "group-1" },
+      queryStringParameters: { q: "D" },
+    }), client, "test-table"),
+    (error) => error.statusCode === 400,
+  );
+});
+
+test("inviting an existing Users account creates an in-app invitation for that user", async () => {
+  let storedInvitation;
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand && command.input.Key.SK.startsWith("MEMBER#")) {
+        if (command.input.Key.SK.endsWith(authenticatedUser.userId)) {
+          return { Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "owner", "now") };
+        }
+        return {};
+      }
+      if (command instanceof ScanCommand) {
+        return { Items: [{ uid: "invitee-1", email: "friend@example.com", firstName: "Friend" }] };
+      }
+      if (command instanceof QueryCommand) return { Items: [] };
+      assert.ok(command instanceof PutCommand);
+      storedInvitation = command.input.Item;
+      return {};
+    },
+  };
+  const response = await routeRequest(
+    request("POST /groups/{groupId}/invitations", "POST", {
+      pathParameters: { groupId: "group-1" },
+      body: '{"email":"Friend@Example.com","role":"member"}',
+    }),
+    client,
+    "test-table",
+    { usersTable: "unit-test-users" },
+  );
+  const result = JSON.parse(response.body);
+  assert.equal(response.statusCode, 201);
+  assert.equal(result.invitation.inviteeEmail, "friend@example.com");
+  assert.equal(result.invitation.registered, true);
+  assert.equal(result.invitation.delivery, "in_app");
+  assert.equal(result.invitation.notificationStatus, "no_device");
+  assert.equal(storedInvitation.inviteeUserId, "invitee-1");
+  assert.equal(storedInvitation.GSI2PK, "EMAIL#friend@example.com");
+});
+
+test("registered invitees with a push token receive an in-app invitation notification", async () => {
+  let pushMessages;
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand && command.input.Key.SK.startsWith("MEMBER#")) {
+        return command.input.Key.SK.endsWith(authenticatedUser.userId)
+          ? { Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "owner", "now") }
+          : {};
+      }
+      if (command instanceof ScanCommand) {
+        return { Items: [{ uid: "invitee-1", email: "friend@example.com", firstName: "Friend" }] };
+      }
+      if (command instanceof QueryCommand && command.input.ExpressionAttributeValues[":pushPrefix"]) {
+        assert.equal(command.input.ConsistentRead, true);
+        assert.equal(command.input.ExpressionAttributeValues[":userKey"], "USER#invitee-1");
+        return {
+          Items: [{
+            PK: "USER#invitee-1",
+            SK: "PUSH#ExponentPushToken[token-1]",
+            token: "ExponentPushToken[token-1]",
+            userId: "invitee-1",
+          }],
+        };
+      }
+      if (command instanceof QueryCommand) return { Items: [] };
+      assert.ok(command instanceof PutCommand);
+      return {};
+    },
+  };
+  const response = await routeRequest(
+    request("POST /groups/{groupId}/invitations", "POST", {
+      pathParameters: { groupId: "group-1" },
+      body: '{"email":"friend@example.com"}',
+    }),
+    client,
+    "test-table",
+    {
+      usersTable: "unit-test-users",
+      sendPush: async (messages) => {
+        pushMessages = messages;
+        return { data: [{ status: "ok" }] };
+      },
+    },
+  );
+  const result = JSON.parse(response.body);
+  assert.equal(response.statusCode, 201);
+  assert.equal(result.invitation.notificationStatus, "sent");
+  assert.equal(pushMessages.length, 1);
+  assert.equal(pushMessages[0].to, "ExponentPushToken[token-1]");
+  assert.equal(pushMessages[0].data.type, "group_invitation");
+  assert.equal(pushMessages[0].data.groupId, "group-1");
+  assert.equal(pushMessages[0].data.invitationId, result.invitation.invitationId);
+});
+
+test("push notification failure leaves the in-app invitation available", async () => {
+  const originalError = console.error;
+  console.error = () => {};
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand && command.input.Key.SK.startsWith("MEMBER#")) {
+        return command.input.Key.SK.endsWith(authenticatedUser.userId)
+          ? { Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "owner", "now") }
+          : {};
+      }
+      if (command instanceof ScanCommand) {
+        return { Items: [{ uid: "invitee-1", email: "friend@example.com" }] };
+      }
+      if (command instanceof QueryCommand && command.input.ExpressionAttributeValues[":pushPrefix"]) {
+        return {
+          Items: [{
+            PK: "USER#invitee-1",
+            SK: "PUSH#ExponentPushToken[token-1]",
+            token: "ExponentPushToken[token-1]",
+          }],
+        };
+      }
+      if (command instanceof QueryCommand) return { Items: [] };
+      assert.ok(command instanceof PutCommand);
+      return {};
+    },
+  };
+  try {
+    const response = await routeRequest(
+      request("POST /groups/{groupId}/invitations", "POST", {
+        pathParameters: { groupId: "group-1" },
+        body: '{"email":"friend@example.com"}',
+      }),
+      client,
+      "test-table",
+      {
+        usersTable: "unit-test-users",
+        sendPush: async () => { throw new Error("Push service unavailable."); },
+      },
+    );
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 201);
+    assert.equal(result.invitation.delivery, "in_app");
+    assert.equal(result.invitation.notificationStatus, "failed");
+  } finally {
+    console.error = originalError;
+  }
+});
+
+test("push tokens are registered only to the authenticated user", async () => {
+  let storedToken;
+  const client = {
+    async send(command) {
+      assert.ok(command instanceof PutCommand);
+      storedToken = command.input.Item;
+      return {};
+    },
+  };
+  const response = await routeRequest(
+    request("POST /push-token", "POST", {
+      body: '{"token":"ExponentPushToken[token-1]"}',
+    }),
+    client,
+    "test-table",
+  );
+  assert.equal(response.statusCode, 200);
+  assert.equal(storedToken.userId, authenticatedUser.userId);
+  assert.equal(storedToken.PK, `USER#${authenticatedUser.userId}`);
+  assert.equal(storedToken.SK, "PUSH#ExponentPushToken[token-1]");
+});
+
+test("push token registration rejects malformed tokens", async () => {
+  await assert.rejects(
+    routeRequest(
+      request("POST /push-token", "POST", { body: '{"token":"not-a-push-token"}' }),
+      { async send() { throw new Error("Invalid push tokens must not be stored."); } },
+      "test-table",
+    ),
+    (error) => error.statusCode === 400,
+  );
+});
+
+test("users can remove only their own registered push token", async () => {
+  const token = "ExponentPushToken[token-1]";
+  const client = {
+    async send(command) {
+      assert.ok(command instanceof DeleteCommand);
+      assert.equal(command.input.Key.PK, `USER#${authenticatedUser.userId}`);
+      assert.equal(command.input.Key.SK, "PUSH#ExponentPushToken[token-1]");
+      return {};
+    },
+  };
+  const response = await routeRequest(
+    request("DELETE /push-token", "DELETE", { body: JSON.stringify({ token }) }),
+    client,
+    "test-table",
+  );
+  assert.deepEqual(JSON.parse(response.body), { removed: true });
+});
+
+test("external email addresses use SES and remain email-bound pending invitations", async () => {
+  let storedInvitation;
+  let sentEmail;
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand) {
+        return { Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "owner", "now") };
+      }
+      if (command instanceof ScanCommand) return { Items: [] };
+      if (command instanceof QueryCommand) return { Items: [] };
+      assert.ok(command instanceof PutCommand);
+      storedInvitation = command.input.Item;
+      return {};
+    },
+  };
+  const response = await routeRequest(
+      request("POST /groups/{groupId}/invitations", "POST", {
+        pathParameters: { groupId: "group-1" },
+        body: '{"email":"external@example.com"}',
+      }),
+      client,
+      "test-table",
+      {
+        ses: {
+          async send(command) {
+            sentEmail = command.input;
+            return {};
+          },
+        },
+        usersTable: "unit-test-users",
+      },
+  );
+  const result = JSON.parse(response.body);
+  assert.equal(response.statusCode, 201);
+  assert.equal(result.invitation.delivery, "email");
+  assert.equal(result.invitation.registered, false);
+  assert.equal(storedInvitation.inviteeUserId, undefined);
+  assert.equal(storedInvitation.inviteeEmail, "external@example.com");
+  assert.equal(sentEmail.Destination.ToAddresses[0], "external@example.com");
+  assert.equal(sentEmail.FromEmailAddress, "verified@example.com");
+});
+
+test("failed SES delivery removes an external invitation", async () => {
+  let removed = false;
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand) {
+        return { Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "owner", "now") };
+      }
+      if (command instanceof ScanCommand || command instanceof QueryCommand) return { Items: [] };
+      if (command instanceof PutCommand) return {};
+      assert.ok(command instanceof DeleteCommand);
+      removed = true;
+      return {};
+    },
+  };
+  await assert.rejects(
+    routeRequest(
+      request("POST /groups/{groupId}/invitations", "POST", {
+        pathParameters: { groupId: "group-1" },
+        body: '{"email":"external@example.com"}',
+      }),
+      client,
+      "test-table",
+      {
+        ses: {
+          async send() {
+            const error = new Error("SES sandbox rejects this recipient.");
+            error.name = "MessageRejected";
+            throw error;
+          },
+        },
+        usersTable: "unit-test-users",
+      },
+    ),
+    (error) => error.statusCode === 503 && /sandbox mode/.test(error.message),
+  );
+  assert.equal(removed, true);
+});
+
+test("only owners can grant the admin role", async () => {
+  const client = {
+    async send(command) {
+      if (command instanceof GetCommand && command.input.Key.SK === "META") {
+        return { Item: { groupId: "group-1", name: "Weekend hikers" } };
+      }
+      if (command instanceof GetCommand && command.input.Key.SK.endsWith(authenticatedUser.userId)) {
+        return { Item: membershipItem("group-1", "Weekend hikers", authenticatedUser.userId, "admin", "now") };
+      }
+      if (command instanceof GetCommand) {
+        return { Item: membershipItem("group-1", "Weekend hikers", "member-2", "member", "now") };
+      }
+      throw new Error("An admin role update must not be written.");
+    },
+  };
+  await assert.rejects(
+    routeRequest(request("PATCH /groups/{groupId}/members/{userId}", "PATCH", {
+      pathParameters: { groupId: "group-1", userId: "member-2" },
+      body: '{"role":"admin"}',
+    }), client, "test-table"),
     (error) => error.statusCode === 403,
   );
 });

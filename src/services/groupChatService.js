@@ -36,7 +36,14 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(`Group chat API request failed (${response.status}): ${body || response.statusText}`);
+    let message = body || response.statusText;
+    try {
+      const payload = JSON.parse(body);
+      if (typeof payload.error === "string") message = payload.error;
+    } catch {
+      // Keep the response body when the API does not return JSON.
+    }
+    throw new Error(message);
   }
 
   return response.json();
@@ -54,6 +61,84 @@ export async function createRemoteGroup(name) {
   return request("/groups", {
     method: "POST",
     body: JSON.stringify({ name }),
+  });
+}
+
+export async function renameRemoteGroup(groupId, name) {
+  return request(`/groups/${encodeURIComponent(groupId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function deleteRemoteGroup(groupId) {
+  return request(`/groups/${encodeURIComponent(groupId)}`, { method: "DELETE" });
+}
+
+export async function getRemoteGroupMembers(groupId) {
+  return request(`/groups/${encodeURIComponent(groupId)}/members`);
+}
+
+export async function searchRemoteGroupInviteUsers(groupId, query) {
+  const params = new URLSearchParams({ q: query });
+  return request(`/groups/${encodeURIComponent(groupId)}/users?${params.toString()}`);
+}
+
+export async function updateRemoteMemberRole(groupId, userId, role) {
+  return request(
+    `/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userId)}`,
+    { method: "PATCH", body: JSON.stringify({ role }) },
+  );
+}
+
+export async function removeRemoteMember(groupId, userId) {
+  return request(
+    `/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function getRemoteGroupInvitations(groupId) {
+  return request(`/groups/${encodeURIComponent(groupId)}/invitations`);
+}
+
+export async function createRemoteGroupInvitation(groupId, email, role) {
+  return request(`/groups/${encodeURIComponent(groupId)}/invitations`, {
+    method: "POST",
+    body: JSON.stringify({ email, role }),
+  });
+}
+
+export async function cancelRemoteGroupInvitation(groupId, invitationId) {
+  return request(
+    `/groups/${encodeURIComponent(groupId)}/invitations/${encodeURIComponent(invitationId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function getMyRemoteInvitations() {
+  return request("/invitations");
+}
+
+export async function acceptRemoteInvitation(invitationId) {
+  return request(`/invitations/${encodeURIComponent(invitationId)}/accept`, { method: "POST" });
+}
+
+export async function declineRemoteInvitation(invitationId) {
+  return request(`/invitations/${encodeURIComponent(invitationId)}`, { method: "DELETE" });
+}
+
+export async function registerRemotePushToken(token) {
+  return request("/push-token", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function unregisterRemotePushToken(token) {
+  return request("/push-token", {
+    method: "DELETE",
+    body: JSON.stringify({ token }),
   });
 }
 

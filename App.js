@@ -1,5 +1,9 @@
+import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
+import Constants from "expo-constants";
+import * as Notifications from "expo-notifications";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Platform } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
@@ -39,13 +43,82 @@ import ActiveHikeBanner from "./src/components/ActiveHikeBanner";
 import PendingHikeSync from "./src/components/PendingHikeSync";
 
 const Stack = createNativeStackNavigator();
+let hasPendingInvitationNotification = false;
+
+if (Platform.OS === "android") {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+}
+
+function openInvitationsFromNotification(response) {
+  if (response?.notification?.request?.content?.data?.type !== "group_invitation") return;
+  if (!navigationRef.isReady()) {
+    hasPendingInvitationNotification = true;
+    return;
+  }
+  navigationRef.navigate("Groups", { openInvitations: true });
+}
+
+function PushNotificationLifecycle() {
+  const { user } = useAuth();
+
+  useEffect(() => {
+    if (
+      !user
+      || Platform.OS !== "android"
+      || Constants.expoConfig?.extra?.enableGroupInvitationPush !== true
+    ) return undefined;
+    let isMounted = true;
+    enableGroupInvitationNotifications().catch((error) => {
+      if (isMounted) console.error("Group invitation notifications could not be enabled:", error);
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return undefined;
+    const subscription = Notifications.addNotificationResponseReceivedListener(
+      openInvitationsFromNotification,
+    );
+    Notifications.getLastNotificationResponseAsync()
+      .then(async (response) => {
+        if (response) {
+          openInvitationsFromNotification(response);
+          await Notifications.clearLastNotificationResponseAsync();
+        }
+      })
+      .catch((error) => {
+        console.error("The last group invitation notification could not be read:", error);
+      });
+    return () => subscription.remove();
+  }, []);
+
+  return null;
+}
 
 function RootNavigator() {
   const { user, checking } = useAuth();
   if (checking) return null;
 
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => {
+        if (hasPendingInvitationNotification) {
+          hasPendingInvitationNotification = false;
+          navigationRef.navigate("Groups", { openInvitations: true });
+        }
+      }}
+    >
+      <PushNotificationLifecycle />
       <ActiveHikeBanner />
       <PendingHikeSync />
       <Stack.Navigator
