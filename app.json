@@ -22,9 +22,12 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "@maplibre/maplibre-react-native"
+      "@maplibre/maplibre-react-native",
+      "expo-system-ui",
+      "expo-notifications"
     ],
     "extra": {
+      "enableGroupInvitationPush": false,
       "eas": {
         "projectId": "a0d7fffd-ddca-4bd1-9fbc-0bbea985ecab"
       }

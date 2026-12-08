@@ -38,6 +38,7 @@ async function handler(event) {
       context: {
         userId: payload.sub,
         email: typeof payload.email === "string" ? payload.email : "",
+        emailVerified: payload.email_verified === true,
         name: typeof payload.name === "string" ? payload.name : "",
       },
     };

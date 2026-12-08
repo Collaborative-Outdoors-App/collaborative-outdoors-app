@@ -5,6 +5,7 @@ import { auth } from '../firebase/firebaseConfig';
 import { authMessage } from '../firebase/authErrors';
 import { useAuth } from '../auth/authContext';
 import { signOut } from 'firebase/auth';
+import { disableGroupInvitationNotifications } from '../notifications/groupInvitationNotifications';
 import { useCurrentUser } from '../auth/useCurrentUser';
 import { parseDob, ageFromDob, kgToLbs } from '../utils/age';
 
@@ -56,8 +57,13 @@ export default function ProfileScreen({ navigation }) {
       text: 'Log out',
       style: 'destructive',
       onPress: async () => {
-        await signOut(auth);
-        navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+        try {
+          await disableGroupInvitationNotifications();
+          await signOut(auth);
+          navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+        } catch (error) {
+          Alert.alert('Could not log out', error.message || 'Push notifications could not be disabled.');
+        }
       },
     },
   ]);
