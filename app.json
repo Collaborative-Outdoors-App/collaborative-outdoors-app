@@ -29,7 +29,6 @@
     "plugins": [
       "@maplibre/maplibre-react-native",
       "expo-system-ui",
-      "expo-notifications"
       "expo-notifications",
       "react-native-health-connect",
       ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
