@@ -1,7 +1,8 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { StatusBar } from "expo-status-bar";
-import { StyleSheet, View, Keyboard, TouchableOpacity, Text } from "react-native";
+import { StyleSheet, View, Keyboard, TouchableOpacity, Text, Alert, AppState, PermissionsAndroid, Platform } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import * as Notifications from "expo-notifications";
 import {
   Map,
   Camera,
@@ -9,6 +10,7 @@ import {
   Layer,
   UserLocation,
   LocationManager,
+  LogManager,
   useCurrentPosition,
   Marker,
 } from "@maplibre/maplibre-react-native";
@@ -23,7 +25,7 @@ import LocationButton from "../components/LocationButton";
 import HikeSummaryPopup from "../components/HikeSummaryPopup";
 import AchievementUnlockedPopup from "../components/AchievementUnlockedPopup";
 import { useActiveHike } from "../context/ActiveHikeContext";
-import { saveHike } from "../services/saveHikeService";
+import { saveHikeWithOfflineQueue } from "../services/saveHikeService";
 import { calculateDistanceKm } from "../utils/geo";
 
 const MAPTILER_API_KEY = "4UhJpV0jRJOhzjgVw2b0";
@@ -35,11 +37,33 @@ const FIT_BOUNDS_PADDING = { top: 110, bottom: 200, left: 60, right: 60 };
 const LINE_LAYOUT = { "line-cap": "round", "line-join": "round" };
 const CASING_PAINT = { "line-color": "#ffffff", "line-width": 8, "line-opacity": 0.9 };
 const LINE_PAINT = { "line-color": "#ea580c", "line-width": 5, "line-opacity": 0.95 };
+const PUCK_WHITE = { "circle-radius": 9, "circle-color": "#ffffff", "circle-pitch-alignment": "map" };
+const PUCK_BLUE = { "circle-radius": 6, "circle-color": "#33B5E5", "circle-pitch-alignment": "map" };
+const PUCK_GRAY = { "circle-radius": 6, "circle-color": "#9ca3af", "circle-pitch-alignment": "map" };
 
 const HIKE_PANEL_BTNS = [
   { key: "activity", label: "⏱ Activity" },
   { key: "vitals", label: "❤️ Vitals" },
 ];
+
+const GPS_ALERT_ID = "gps-lost-alert";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
+
+LogManager.onLog(({ level, message }) => {
+  if (level === "error" && (message.includes("Failed to load sprite") || message.includes("timeout"))) {
+    console.warn(`[MapLibre] ${message}`);
+    return true;
+  }
+  return false;
+});
 
 export default function TrailSearchScreen() {
   const navigation = useNavigation();
@@ -64,11 +88,88 @@ export default function TrailSearchScreen() {
   const [saveStatus, setSaveStatus] = useState("idle"); // "idle" | "saving" | "saved" | "error"
   const cameraRef = useRef(null);
   const currentPosition = useCurrentPosition();
+  const [canTrackLocation, setCanTrackLocation] = useState(true);
 
   useEffect(() => {
-    LocationManager.requestPermissions().then((granted) => {
-      if (granted) LocationManager.start();
-    });
+    if (currentPosition?.coords) setCanTrackLocation(true);
+  }, [currentPosition]);
+
+  useEffect(() => {
+    let wasGranted = false;
+    const checkLocation = async (prompt = false) => {
+      let granted =
+        Platform.OS !== "android" ||
+        (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION)) ||
+        (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION));
+
+      if (!granted && prompt) granted = await LocationManager.requestPermissions();
+      if (granted && !wasGranted) {
+        LocationManager.stop();
+        LocationManager.start();
+      }
+      wasGranted = granted;
+
+      if (!granted) {
+        setCanTrackLocation(false);
+        return;
+      }
+
+      const pos = await LocationManager.getCurrentPosition();
+      setCanTrackLocation(Boolean(pos?.coords));
+    };
+
+    checkLocation(true);
+    const sub = AppState.addEventListener("change", (s) => s === "active" && checkLocation(false));
+    const timer = setInterval(() => checkLocation(false), 3000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, []);
+
+  const gpsAlertShownRef = useRef(false);
+
+  useEffect(() => {
+    if (hikeActive) Notifications.requestPermissionsAsync();
+  }, [hikeActive]);
+
+  useEffect(() => {
+    const showGpsAlert = hikeActive && Boolean(currentPosition?.coords) && !canTrackLocation;
+
+    if (showGpsAlert && !gpsAlertShownRef.current) {
+      gpsAlertShownRef.current = true;
+      (async () => {
+        if (Platform.OS === "android") {
+          await Notifications.setNotificationChannelAsync("gps-alerts", {
+            name: "GPS Tracking Alerts",
+            importance: Notifications.AndroidImportance.HIGH,
+          });
+        }
+        if (!gpsAlertShownRef.current) return;
+        await Notifications.scheduleNotificationAsync({
+          identifier: GPS_ALERT_ID,
+          content: {
+            title: "Location Not Tracked",
+            body: "Location is not being tracked, turn on location permissions.",
+            sticky: true,
+            autoDismiss: false,
+          },
+          trigger: Platform.OS === "android" ? { channelId: "gps-alerts" } : null,
+        });
+      })();
+    } else if (!showGpsAlert && gpsAlertShownRef.current) {
+      gpsAlertShownRef.current = false;
+      Notifications.dismissNotificationAsync(GPS_ALERT_ID);
+    }
+  }, [hikeActive, currentPosition, canTrackLocation]);
+
+  useEffect(() => {
+    return () => {
+      if (gpsAlertShownRef.current) {
+        gpsAlertShownRef.current = false;
+        Notifications.dismissNotificationAsync(GPS_ALERT_ID);
+      }
+    };
   }, []);
 
   const handleEndHike = useCallback(async () => {
@@ -79,7 +180,7 @@ export default function TrailSearchScreen() {
 
     setSaveStatus("saving");
     try {
-      const response = await saveHike({ seconds: hikeSeconds, distanceKm: hikeDistanceKm });
+      const response = await saveHikeWithOfflineQueue({ seconds: hikeSeconds, distanceKm: hikeDistanceKm });
       const earnedAchievements = response?.newAchievements ?? [];
 
       console.log("SAVED!");
@@ -212,14 +313,33 @@ export default function TrailSearchScreen() {
         onPress={Keyboard.dismiss}
       >
         <Camera ref={cameraRef} initialViewState={INITIAL_VIEW_STATE} />
-        <UserLocation animated />
-
         {selectedGeometry && (
           <GeoJSONSource id="selected-trail-path-source" data={selectedGeometry}>
-            <Layer id="trail-path-casing" type="line" layout={LINE_LAYOUT} paint={CASING_PAINT} />
-            <Layer id="trail-path-line" type="line" layout={LINE_LAYOUT} paint={LINE_PAINT} />
+            <Layer
+              id="trail-path-casing"
+              type="line"
+              layout={LINE_LAYOUT}
+              paint={CASING_PAINT}
+              beforeId={currentPosition ? "mlrn-user-location-puck-white" : undefined}
+            />
+            <Layer
+              id="trail-path-line"
+              type="line"
+              layout={LINE_LAYOUT}
+              paint={LINE_PAINT}
+              beforeId={currentPosition ? "mlrn-user-location-puck-white" : undefined}
+            />
           </GeoJSONSource>
         )}
+
+        <UserLocation animated>
+          <Layer type="circle" id="mlrn-user-location-puck-white" paint={PUCK_WHITE} />
+          <Layer
+            type="circle"
+            id="mlrn-user-location-puck-blue"
+            paint={canTrackLocation ? PUCK_BLUE : PUCK_GRAY}
+          />
+        </UserLocation>
 
         {visibleTrails.map((trail) => {
           const isSelected = String(trail.trailId) === String(selectedTrailId);
@@ -302,13 +422,14 @@ export default function TrailSearchScreen() {
           trail={selectedTrail}
           onClose={() => setSelectedTrailId(null)}
           onStartHike={() => {
-            const initialCoords = currentPosition?.coords
-              ? {
-                  latitude: currentPosition.coords.latitude,
-                  longitude: currentPosition.coords.longitude,
-                }
-              : null;
-            startHike(selectedTrail, initialCoords);
+            if (!currentPosition?.coords || !canTrackLocation) {
+              Alert.alert("Location Required", "Please turn on location permissions to start a hike.");
+              return;
+            }
+            startHike(selectedTrail, {
+              latitude: currentPosition.coords.latitude,
+              longitude: currentPosition.coords.longitude,
+            });
             setAchievementQueue([]);
             setTotalUnlockedCount(0);
             setSaveStatus("idle");

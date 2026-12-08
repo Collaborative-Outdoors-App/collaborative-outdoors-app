@@ -17,6 +17,7 @@ import EmergencyNotifiedScreen from "./src/screens/EmergencyNotifiedScreen";
 import GroupChatScreen from "./src/screens/GroupChatScreen";
 import HealthDetailsScreen from "./src/screens/HealthDetails";
 import HomeScreen from "./src/screens/HomeScreen";
+import DebugScreen from "./src/screens/DebugScreen";
 import LoginScreen from "./src/screens/LoginScreen";
 import MFASetup from "./src/screens/MFA-Setup";
 import OverexertionAlertScreen from "./src/screens/OverexertionAlert";
@@ -27,7 +28,7 @@ import SignupScreen from "./src/screens/SignupScreen";
 import TrailSearchScreen from "./src/screens/TrailSearchScreen";
 import TwoStepSetup from "./src/screens/TwoStepSetup";
 import TwoStepVerification from "./src/screens/TwoStepVerification";
-import WearableSetup from "./src/screens/WearableSetup";
+import WearableSetup from "./src/wearable/WearableSetup";
 import ForgotPasswordScreen from "./src/screens/ForgotPassword";
 import AboutYouScreen from './src/screens/AboutYouScreen';
 import EmergencyContactScreen from './src/screens/EmergencyContactScreen';
@@ -35,9 +36,11 @@ import VerifyEmailScreen from './src/screens/VerifyEmailScreen';
 import { WearableProvider } from './src/wearable/WearableContext';
 import { navigationRef } from './src/utils/navigationRef';
 import { AuthProvider, useAuth } from "./src/auth/authContext";
+import HealthSummaryScreen from './src/screens/HealthSummaryScreen';
+import WearableGroupVitals from './src/screens/WearableGroupVitals';
 import { ActiveHikeProvider } from "./src/context/ActiveHikeContext";
 import ActiveHikeBanner from "./src/components/ActiveHikeBanner";
-import { enableGroupInvitationNotifications } from "./src/notifications/groupInvitationNotifications";
+import PendingHikeSync from "./src/components/PendingHikeSync";
 
 const Stack = createNativeStackNavigator();
 let hasPendingInvitationNotification = false;
@@ -117,6 +120,7 @@ function RootNavigator() {
     >
       <PushNotificationLifecycle />
       <ActiveHikeBanner />
+      <PendingHikeSync />
       <Stack.Navigator
         initialRouteName={user ? "Home" : "Login"}
         screenOptions={{
@@ -126,6 +130,7 @@ function RootNavigator() {
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="Signup" component={SignupScreen} />
         <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Debug" component={DebugScreen} options={{ title: "Debug Tools" }} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="Groups" component={GroupScreen} />
         <Stack.Screen name="GroupChat" component={GroupChatScreen} options={{ title: "Group chat" }} />
@@ -147,6 +152,8 @@ function RootNavigator() {
         <Stack.Screen name='AboutYou' component={AboutYouScreen} options={{ headerBackVisible: false }} />
         <Stack.Screen name='EmergencyContact' component={EmergencyContactScreen} />   
         <Stack.Screen name='VerifyEmail' component={VerifyEmailScreen} options={{ headerBackVisible: false, title: 'Verify email' }} />
+        <Stack.Screen name="HealthSummary" component={HealthSummaryScreen} />
+        <Stack.Screen name="GroupVitals" component={WearableGroupVitals} options={{ title: 'Group vitals' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

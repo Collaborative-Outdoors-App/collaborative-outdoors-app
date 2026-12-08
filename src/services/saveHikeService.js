@@ -1,6 +1,9 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth } from "../firebase/firebaseConfig";
 
 const API_URL = process.env.EXPO_PUBLIC_HIKE_API_URL;
+const PENDING_HIKES_KEY = "@outdoorz/pending_hikes";
+let isSyncing = false;
 
 // Current time in the format the API expects: YYYY-MM-DDTHH:MM:SSZ
 const nowUtc = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -19,14 +22,16 @@ const getAuthHeaders = async () => {
 };
 
 /** Save a finished hike for the signed-in user. */
-export async function saveHike({ seconds, distanceKm }) {
+export async function saveHike({ seconds, distanceKm, endTime = nowUtc() }) {
   const headers = await getAuthHeaders();
+  const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined;
 
   const response = await fetch(`${API_URL}/hikes`, {
     method: "POST",
     headers,
+    signal,
     body: JSON.stringify({
-      endTime: nowUtc(),
+      endTime,
       durationMins: Math.max(1, Math.round(seconds / 60)),
       distanceKm: Math.round(distanceKm * 100) / 100,
     }),
@@ -34,10 +39,68 @@ export async function saveHike({ seconds, distanceKm }) {
 
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(`Save failed (${response.status}): ${text}`);
+    const err = new Error(`Save failed (${response.status}): ${text}`);
+    err.status = response.status;
+    throw err;
   }
 
   return response.json();
+}
+
+async function getPendingHikes() {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_HIKES_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Save a hike immediately, or queue it in AsyncStorage if offline. */
+export async function saveHikeWithOfflineQueue({ seconds, distanceKm }) {
+  const hike = { seconds, distanceKm, endTime: nowUtc() };
+  try {
+    return await saveHike(hike);
+  } catch (err) {
+    if (!auth.currentUser || (err.status && err.status >= 400 && err.status < 500)) throw err;
+    const queue = await getPendingHikes();
+    queue.push(hike);
+    await AsyncStorage.setItem(PENDING_HIKES_KEY, JSON.stringify(queue));
+    return { queued: true, newAchievements: [] };
+  }
+}
+
+/** Submit any queued offline hikes and return newly unlocked achievements. */
+export async function syncPendingHikes() {
+  if (isSyncing || !auth.currentUser) return [];
+  const queue = await getPendingHikes();
+  if (queue.length === 0) return [];
+
+  isSyncing = true;
+  const remaining = [];
+  const earned = [];
+
+  try {
+    for (const hike of queue) {
+      try {
+        const res = await saveHike(hike);
+        if (Array.isArray(res?.newAchievements)) {
+          earned.push(...res.newAchievements);
+        }
+      } catch (err) {
+        if (!err.status || err.status >= 500) remaining.push(hike);
+      }
+    }
+    if (remaining.length > 0) {
+      await AsyncStorage.setItem(PENDING_HIKES_KEY, JSON.stringify(remaining));
+    } else {
+      await AsyncStorage.removeItem(PENDING_HIKES_KEY);
+    }
+  } finally {
+    isSyncing = false;
+  }
+
+  return earned;
 }
 
 /**

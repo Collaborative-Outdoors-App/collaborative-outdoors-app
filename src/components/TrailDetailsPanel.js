@@ -12,6 +12,8 @@ import {
   getDownloadedTrail,
   downloadTrailMap,
   deleteTrailMap,
+  MAP_STYLE_URL,
+  isLowStorageForced,
 } from "../services/offlineMapService";
 import { getTrailWeather } from "../services/weatherService";
 import { colors } from "../styles/theme";
@@ -100,19 +102,43 @@ export default function TrailDetailsPanel({ trail, onClose, onStartHike }) {
 
   const handleStartDownload = async () => {
     if (isDownloading) return;
+
+    // Check storage space before starting download
+    const lowStorage = await isLowStorageForced();
+    if (lowStorage) {
+      Alert.alert(
+        "Download Failed",
+        "Insufficient storage.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
+
+    // Check connection before starting download
+    try {
+      const res = await fetch(MAP_STYLE_URL, { method: "HEAD", signal: AbortSignal.timeout(3000) });
+      if (!res.ok) throw new Error("no_connection");
+    } catch {
+      Alert.alert(
+        "Download Failed",
+        "Please connect to the internet to download.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
+
     setIsDownloading(true);
     setProgress(0);
+    let hasStarted = false;
 
     try {
       const record = await downloadTrailMap(
         trail,
         (status) => {
+          hasStarted = true;
           if (isMountedRef.current) {
             setProgress(status.percentage ?? 0);
           }
-        },
-        (error) => {
-          console.error("[TrailDetailsPanel] Download error:", error);
         }
       );
 
@@ -130,12 +156,21 @@ export default function TrailDetailsPanel({ trail, onClose, onStartHike }) {
     } catch (err) {
       if (isMountedRef.current) {
         setIsDownloading(false);
+        setProgress(0);
       }
-      Alert.alert(
-        "Download Failed",
-        err?.message || "Could not download the offline map area. Please check your internet connection.",
-        [{ text: "OK" }]
-      );
+
+      const msg = (typeof err === "string" ? err : err?.message || "").toLowerCase();
+      let alertMessage;
+
+      if (msg.includes("storage") || msg.includes("disk") || msg.includes("space") || msg.includes("enospc") || msg.includes("full") || msg.includes("quota")) {
+        alertMessage = "Insufficient storage.";
+      } else if (hasStarted || msg.includes("connection lost") || msg.includes("retry") || msg.includes("disconnect") || msg.includes("interrupted") || msg.includes("network")) {
+        alertMessage = "Connection lost, please retry";
+      } else {
+        alertMessage = "Please connect to the internet to download.";
+      }
+
+      Alert.alert("Download Failed", alertMessage, [{ text: "OK" }]);
     }
   };
 
